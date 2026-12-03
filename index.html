@@ -1,390 +1,863 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ECHO Messenger</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ECHO — Messenger</title>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:#edf2fa;color:#19263c;font-family:Arial,sans-serif}
-body.dark{background:#101827;color:white}
-.app{max-width:520px;min-height:100vh;margin:auto;background:white;padding:22px}
-.dark .app{background:#1b293e}
-header{display:flex;justify-content:space-between;align-items:center}
-.logo{font-size:34px;font-weight:bold;letter-spacing:4px;color:#3979ee}
-button{border:0;border-radius:12px;padding:13px 17px;background:#3979ee;color:white;font-size:15px;cursor:pointer}
-input{width:100%;padding:15px;margin:9px 0;border:1px solid #dce3ee;border-radius:12px;font-size:16px}
-.dark input{background:#26364d;color:white;border-color:#465773}
-.card{margin-top:24px;padding:20px;border:1px solid #e3eaf4;border-radius:17px}
-.dark .card{border-color:#40516a}
-.small{color:#8190a5;font-size:14px}
-.user{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #e6ebf2}
-.user button{padding:10px 13px}
-.hidden{display:none}
-#status{margin-top:15px;font-size:14px;overflow-wrap:anywhere}
-#messages{height:320px;overflow-y:auto;border:1px solid #e3eaf4;border-radius:12px;padding:10px;margin:15px 0}
-.dark #messages{border-color:#40516a}
-.message{background:#eaf1ff;padding:10px 13px;border-radius:13px;margin:8px 0;max-width:85%;overflow-wrap:anywhere}
-.dark .message{background:#30425e}
-.message.mine{margin-left:auto;background:#d7e8ff}
-.dark .message.mine{background:#24528b}
-.message small{display:block;color:#71819a;font-size:11px;margin-top:5px}
-.sendrow{display:flex;gap:8px;align-items:center}
-.sendrow input{flex:1;min-width:0}
-.sendrow button{white-space:nowrap}
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#f3f6fb;
+  color:#182337;
+}
+header{
+  background:#fff;
+  padding:18px;
+  text-align:center;
+  font-size:25px;
+  font-weight:bold;
+  color:#3978e8;
+  border-bottom:1px solid #e3eaf4;
+}
+.container{
+  max-width:650px;
+  margin:25px auto;
+  padding:15px;
+}
+.card{
+  background:white;
+  padding:20px;
+  border:1px solid #e3eaf4;
+  border-radius:16px;
+  margin-bottom:18px;
+  box-shadow:0 4px 15px #172b4d08;
+}
+h2{margin-top:0}
+input,textarea,button{
+  width:100%;
+  padding:13px;
+  margin-top:10px;
+  border-radius:10px;
+  border:1px solid #d8e1ef;
+  font-size:15px;
+}
+textarea{resize:vertical;min-height:75px}
+button{
+  background:#3978e8;
+  color:white;
+  border:none;
+  font-weight:bold;
+  cursor:pointer;
+}
+button:hover{background:#2865cf}
+button.secondary{
+  background:#eaf1ff;
+  color:#2865cf;
+}
+button.danger{background:#e74c3c}
+.hidden{display:none!important}
+.status{
+  font-size:14px;
+  color:#64748b;
+  margin-top:10px;
+}
+.user{
+  padding:12px;
+  border:1px solid #e5eaf2;
+  border-radius:12px;
+  margin-top:9px;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.user:hover{background:#f3f7ff}
+.avatar{
+  width:44px;
+  height:44px;
+  border-radius:50%;
+  object-fit:cover;
+  background:#dce7fa;
+  flex-shrink:0;
+}
+.avatar.big{
+  width:85px;
+  height:85px;
+}
+.user-info{flex:1;min-width:0}
+.user-info strong{display:block}
+.user-info small{
+  display:block;
+  color:#718096;
+  margin-top:4px;
+  overflow-wrap:anywhere;
+}
+#messages{
+  height:350px;
+  overflow-y:auto;
+  padding:12px;
+  background:#f5f8fd;
+  border-radius:12px;
+  margin:12px 0;
+}
+.message{
+  background:white;
+  padding:10px 13px;
+  border-radius:13px;
+  margin:8px 0;
+  max-width:85%;
+  overflow-wrap:anywhere;
+  border:1px solid #e6edf7;
+}
+.message.mine{
+  background:#dceaff;
+  margin-left:auto;
+  border-color:#c8ddff;
+}
+.message small{
+  display:block;
+  font-size:11px;
+  color:#718096;
+  margin-top:5px;
+}
+.chat-title{
+  font-size:18px;
+  font-weight:bold;
+}
+.row{
+  display:flex;
+  gap:8px;
+  align-items:center;
+}
+.row input{flex:1;min-width:0}
+.row button{width:auto;min-width:85px}
+.profile-top{
+  display:flex;
+  align-items:center;
+  gap:15px;
+}
+#profileStatus{font-size:13px;color:#64748b}
 </style>
 </head>
+
 <body>
-<div class="app">
-<header>
-<div class="logo">ECHO</div>
-<button onclick="toggleTheme()">🌙 Тема</button>
-</header>
 
-<section id="auth" class="card">
-<h2 id="heading">Добро пожаловать!</h2>
-<p class="small">Твой мир общения</p>
-<input id="username" placeholder="@Name">
-<input id="password" type="password" placeholder="Пароль">
-<button id="mainButton" onclick="submitAuth()">Войти</button>
-<button onclick="switchMode()" id="switchButton">Создать аккаунт</button>
-</section>
+<header>ECHO</header>
 
-<section id="messenger" class="hidden">
-<div class="card">
-<h2>Привет, <span id="myname"></span>! 💙</h2>
-<p class="small">Найди друзей в ECHO</p>
-<input id="search" placeholder="Введи @Name пользователя">
-<button onclick="searchUsers()">Найти пользователей</button>
-<div id="results"></div>
+<div class="container">
+
+  <!-- ВХОД И РЕГИСТРАЦИЯ -->
+  <section id="auth" class="card">
+    <h2>Добро пожаловать в ECHO</h2>
+    <p>Войди или создай аккаунт.</p>
+
+    <input id="username" placeholder="@Name">
+    <input id="password" type="password" placeholder="Пароль">
+
+    <button onclick="signUp()">Зарегистрироваться</button>
+    <button class="secondary" onclick="signIn()">Войти</button>
+
+    <p id="authStatus" class="status"></p>
+  </section>
+
+
+  <!-- ОСНОВНОЕ ПРИЛОЖЕНИЕ -->
+  <section id="messenger" class="hidden">
+
+    <!-- ПРОФИЛЬ -->
+    <div class="card">
+      <h2>Мой профиль</h2>
+
+      <div class="profile-top">
+        <img id="avatarPreview" class="avatar big"
+             src="https://placehold.co/100x100?text=ECHO"
+             alt="Аватар">
+
+        <div>
+          <strong id="myUsername"></strong>
+          <p class="status">Твой профиль ECHO</p>
+        </div>
+      </div>
+
+      <label>Изменить аватарку</label>
+      <input id="avatarFile" type="file" accept="image/*">
+
+      <label>О себе</label>
+      <textarea id="bioInput" maxlength="250"
+                placeholder="Расскажи немного о себе..."></textarea>
+
+      <button onclick="saveProfile()">Сохранить профиль</button>
+      <p id="profileStatus"></p>
+    </div>
+
+
+    <!-- ПОИСК -->
+    <div class="card">
+      <h2>Найти пользователя</h2>
+
+      <div class="row">
+        <input id="searchInput" placeholder="Введи имя пользователя">
+        <button onclick="searchUsers()">Найти</button>
+      </div>
+
+      <div id="searchResults"></div>
+    </div>
+
+
+    <!-- ЧАТЫ -->
+    <div class="card">
+      <h2>Мои чаты</h2>
+      <div id="chatList">
+        <p class="status">Загрузка чатов...</p>
+      </div>
+    </div>
+
+
+    <!-- ОТКРЫТЫЙ ЧАТ -->
+    <div id="chatWindow" class="card hidden">
+      <div class="row">
+        <div class="chat-title" id="chatTitle">Чат</div>
+        <button class="secondary" onclick="closeChat()">Закрыть</button>
+      </div>
+
+      <div id="messages"></div>
+
+      <div class="row">
+        <input id="messageInput" placeholder="Напиши сообщение..."
+               onkeydown="if(event.key==='Enter')sendMessage()">
+        <button onclick="sendMessage()">Отправить</button>
+      </div>
+
+      <p id="messageStatus" class="status"></p>
+    </div>
+
+
+    <button class="danger" onclick="signOut()">Выйти из аккаунта</button>
+
+  </section>
 </div>
 
-<div class="card">
-<h3>Мои чаты</h3>
-<div id="chats" class="small">Пока чатов нет.</div>
-</div>
-
-<div class="card hidden" id="chatBox">
-<h3 id="chatTitle">Личный чат</h3>
-<div id="messages"></div>
-<div class="sendrow">
-<input id="messageInput" placeholder="Напиши сообщение...">
-<button onclick="sendMessage()">Отправить</button>
-</div>
-</div>
-
-<button onclick="logout()" style="margin-top:20px;background:#8793a5">Выйти</button>
-</section>
-
-<div id="status"></div>
-</div>
 
 <script>
-const db=window.supabase.createClient(
-'https://rxkujvqysxwgyitbagml.supabase.co',
-'sb_publishable_Uu1FzB-fXf-S21igtoadSg_8mETH-Uw'
+const SUPABASE_URL = "https://rxkujvqysxwgyitbagml.supabase.co";
+
+const SUPABASE_KEY = "sb_publishable_Uu1FzB-fXf-S21igtoadSg_8mETH-Uw";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
 );
 
-let isRegister=false;
-let currentUser=null;
-let activeConversation=null;
-let activeChannel=null;
+let currentUser = null;
+let currentUsername = "";
+let currentConversation = null;
+let currentChatChannel = null;
 
-function toggleTheme(){
- document.body.classList.toggle('dark');
+
+// ЭЛЕМЕНТЫ
+const authSection = document.getElementById("auth");
+const messengerSection = document.getElementById("messenger");
+
+
+// ПРЕОБРАЗОВАНИЕ ИМЕНИ
+function cleanUsername(value){
+  return value.trim().replace(/^@/,"").toLowerCase();
 }
 
-function switchMode(){
- isRegister=!isRegister;
- document.getElementById('heading').textContent=
- isRegister?'Создать аккаунт':'Добро пожаловать!';
- document.getElementById('mainButton').textContent=
- isRegister?'Зарегистрироваться':'Войти';
- document.getElementById('switchButton').textContent=
- isRegister?'У меня уже есть аккаунт':'Создать аккаунт';
-}
 
-async function submitAuth(){
- const name=document.getElementById('username').value.trim().replace(/^@/,'').toLowerCase();
- const password=document.getElementById('password').value;
- const status=document.getElementById('status');
+// РЕГИСТРАЦИЯ
+async function signUp(){
+  const username = cleanUsername(
+    document.getElementById("username").value
+  );
 
- if(!/^[a-z0-9_]{3,24}$/.test(name)){
-  status.textContent='Проверь имя: 3–24 символа, латинские буквы, цифры и _.';
-  return;
- }
- if(password.length<8){
-  status.textContent='Пароль должен содержать минимум 8 символов.';
-  return;
- }
+  const password = document.getElementById("password").value;
+  const status = document.getElementById("authStatus");
 
- status.textContent='Подключаемся...';
- const email=name+'@echo.invalid';
- let result;
+  if(!username || !password){
+    status.textContent = "Введи имя пользователя и пароль.";
+    return;
+  }
 
- if(isRegister){
-  result=await db.auth.signUp({
-   email,password,
-   options:{data:{username:name}}
+  if(username.length < 3){
+    status.textContent = "Имя должно содержать минимум 3 символа.";
+    return;
+  }
+
+  if(password.length < 6){
+    status.textContent = "Пароль должен содержать минимум 6 символов.";
+    return;
+  }
+
+  status.textContent = "Создаём аккаунт...";
+
+  const {data,error} = await db.auth.signUp({
+    email: username + "@echo.invalid",
+    password: password,
+    options:{
+      data:{
+        username:username
+      }
+    }
   });
- }else{
-  result=await db.auth.signInWithPassword({email,password});
- }
 
- if(result.error){
-  status.textContent=result.error.message;
-  return;
- }
- if(!result.data.session){
-  status.textContent='Аккаунт создан. Проверь настройки подтверждения регистрации.';
-  return;
- }
- await enterApp(result.data.user);
+  if(error){
+    status.textContent = error.message;
+    return;
+  }
+
+  if(data.user && data.session){
+    currentUser = data.user;
+    await enterApp();
+  }else{
+    status.textContent = "Аккаунт создан. Теперь попробуй войти.";
+  }
 }
 
-async function enterApp(user){
- currentUser=user;
- const {data:profile}=await db.from('profiles')
-  .select('username').eq('id',user.id).maybeSingle();
 
- document.getElementById('auth').classList.add('hidden');
- document.getElementById('messenger').classList.remove('hidden');
- document.getElementById('myname').textContent=
- '@'+(profile?.username||user.user_metadata.username||'user');
- document.getElementById('status').textContent='';
- await loadChats();
+// ВХОД
+async function signIn(){
+  const username = cleanUsername(
+    document.getElementById("username").value
+  );
+
+  const password = document.getElementById("password").value;
+  const status = document.getElementById("authStatus");
+
+  if(!username || !password){
+    status.textContent = "Введи имя пользователя и пароль.";
+    return;
+  }
+
+  status.textContent = "Входим...";
+
+  const {data,error} = await db.auth.signInWithPassword({
+    email:username + "@echo.invalid",
+    password:password
+  });
+
+  if(error){
+    status.textContent = "Ошибка входа: " + error.message;
+    return;
+  }
+
+  currentUser = data.user;
+  await enterApp();
 }
 
+
+// ВОССТАНОВЛЕНИЕ СЕССИИ
+async function restoreSession(){
+  const {data} = await db.auth.getSession();
+
+  if(data.session){
+    currentUser = data.session.user;
+    await enterApp();
+  }
+}
+
+
+// ВХОД В ПРИЛОЖЕНИЕ
+async function enterApp(){
+  if(!currentUser) return;
+
+  authSection.classList.add("hidden");
+  messengerSection.classList.remove("hidden");
+
+  const {data,error} = await db
+    .from("profiles")
+    .select("username,avatar_url,bio,last_seen")
+    .eq("id",currentUser.id)
+    .maybeSingle();
+
+  if(error){
+    console.error(error);
+  }
+
+  currentUsername = data?.username ||
+    currentUser.user_metadata?.username ||
+    "Пользователь";
+
+  document.getElementById("myUsername").textContent =
+    "@" + currentUsername;
+
+  document.getElementById("bioInput").value =
+    data?.bio || "";
+
+  document.getElementById("avatarPreview").src =
+    data?.avatar_url ||
+    "https://placehold.co/100x100?text=ECHO";
+
+  await updateLastSeen();
+
+  if(window.lastSeenTimer){
+    clearInterval(window.lastSeenTimer);
+  }
+
+  window.lastSeenTimer = setInterval(updateLastSeen,60000);
+
+  await loadChats();
+}
+
+
+// ОБНОВЛЕНИЕ ПОСЛЕДНЕГО ПОСЕЩЕНИЯ
+async function updateLastSeen(){
+  if(!currentUser) return;
+
+  const {error} = await db
+    .from("profiles")
+    .update({
+      last_seen:new Date().toISOString()
+    })
+    .eq("id",currentUser.id);
+
+  if(error){
+    console.error("Last seen:",error);
+  }
+}
+
+
+// ФОРМАТ ВРЕМЕНИ ПОСЛЕДНЕГО ПОСЕЩЕНИЯ
+function formatLastSeen(value){
+  if(!value) return "Давно не заходил";
+
+  const date = new Date(value);
+
+  if(isNaN(date.getTime())) return "";
+
+  return "Был(а): " + date.toLocaleString("ru-RU",{
+    day:"numeric",
+    month:"short",
+    hour:"2-digit",
+    minute:"2-digit"
+  });
+}
+
+
+// СОХРАНЕНИЕ ПРОФИЛЯ
+async function saveProfile(){
+  const status = document.getElementById("profileStatus");
+  const bio = document.getElementById("bioInput").value.trim();
+  const file = document.getElementById("avatarFile").files[0];
+
+  status.textContent = "Сохраняем...";
+
+  let avatarUrl = null;
+
+  if(file){
+    if(!file.type.startsWith("image/")){
+      status.textContent = "Выбери файл изображения.";
+      return;
+    }
+
+    if(file.size > 5 * 1024 * 1024){
+      status.textContent = "Изображение должно быть меньше 5 МБ.";
+      return;
+    }
+
+    const extension = file.name.split(".").pop().toLowerCase();
+
+    const filePath =
+      currentUser.id + "/" + Date.now() + "." + extension;
+
+    const {error:uploadError} = await db.storage
+      .from("avatars")
+      .upload(filePath,file,{
+        contentType:file.type,
+        upsert:false
+      });
+
+    if(uploadError){
+      status.textContent =
+        "Ошибка загрузки аватарки: " + uploadError.message;
+      return;
+    }
+
+    const {data:publicData} = db.storage
+      .from("avatars")
+      .getPublicUrl(filePath);
+
+    avatarUrl = publicData.publicUrl;
+  }
+
+  const updateData = {
+    bio:bio
+  };
+
+  if(avatarUrl){
+    updateData.avatar_url = avatarUrl;
+  }
+
+  const {error} = await db
+    .from("profiles")
+    .update(updateData)
+    .eq("id",currentUser.id);
+
+  if(error){
+    status.textContent = "Ошибка: " + error.message;
+    return;
+  }
+
+  if(avatarUrl){
+    document.getElementById("avatarPreview").src = avatarUrl;
+  }
+
+  document.getElementById("avatarFile").value = "";
+
+  status.textContent = "Профиль успешно сохранён! ❤️";
+}
+
+
+// ПОИСК ПОЛЬЗОВАТЕЛЕЙ
 async function searchUsers(){
- const term=document.getElementById('search').value.trim().replace(/^@/,'').toLowerCase();
- const results=document.getElementById('results');
- results.innerHTML='Ищем пользователей...';
+  const term = cleanUsername(
+    document.getElementById("searchInput").value
+  );
 
- if(!term){
-  results.textContent='Введи имя пользователя.';
-  return;
- }
+  const results = document.getElementById("searchResults");
 
- const {data,error}=await db.from('profiles')
-  .select('id,username')
-  .ilike('username','%'+term+'%')
-  .neq('id',currentUser.id)
-  .limit(20);
+  if(!term){
+    results.innerHTML = "<p class='status'>Введи имя пользователя.</p>";
+    return;
+  }
 
- if(error){
-  results.textContent='Ошибка поиска: '+error.message;
-  return;
- }
- if(!data.length){
-  results.textContent='Пользователи не найдены.';
-  return;
- }
+  results.innerHTML = "<p class='status'>Ищем...</p>";
 
- results.innerHTML='';
- data.forEach(person=>{
-  const row=document.createElement('div');
-  row.className='user';
-  const label=document.createElement('strong');
-  label.textContent='@'+person.username;
-  const btn=document.createElement('button');
-  btn.textContent='Написать';
-  btn.onclick=()=>openChat(person);
-  row.append(label,btn);
-  results.appendChild(row);
- });
+  const {data,error} = await db
+    .from("profiles")
+    .select("id,username,avatar_url,bio,last_seen")
+    .ilike("username","%" + term + "%")
+    .neq("id",currentUser.id)
+    .limit(20);
+
+  if(error){
+    results.textContent = "Ошибка поиска: " + error.message;
+    return;
+  }
+
+  results.innerHTML = "";
+
+  if(!data || data.length === 0){
+    results.innerHTML =
+      "<p class='status'>Пользователи не найдены.</p>";
+    return;
+  }
+
+  data.forEach(person=>{
+    const item = document.createElement("div");
+    item.className = "user";
+
+    const avatar = document.createElement("img");
+    avatar.className = "avatar";
+    avatar.src = person.avatar_url ||
+      "https://placehold.co/100x100?text=ECHO";
+
+    const info = document.createElement("div");
+    info.className = "user-info";
+
+    const name = document.createElement("strong");
+    name.textContent = "@" + person.username;
+
+    const description = document.createElement("small");
+    description.textContent =
+      person.bio || formatLastSeen(person.last_seen);
+
+    info.append(name,description);
+    item.append(avatar,info);
+
+    item.onclick = ()=>openChatWith(person);
+
+    results.appendChild(item);
+  });
 }
 
-async function openChat(person){
- const status=document.getElementById('status');
- status.textContent='Открываем чат...';
 
- const {data,error}=await db.rpc('create_direct_conversation',{
-  target_user_id:person.id
- });
+// ОТКРЫТИЕ ЛИЧНОГО ЧАТА
+async function openChatWith(person){
+  const {data,error} = await db.rpc(
+    "create_direct_conversation",
+    {
+      target_user_id:person.id
+    }
+  );
 
- if(error){
-  status.textContent='Не удалось создать чат: '+error.message;
-  return;
- }
+  if(error){
+    alert("Не удалось открыть чат: " + error.message);
+    return;
+  }
 
- await showChat(data,person.username);
- await loadChats();
+  const conversationId = Array.isArray(data) ? data[0] : data;
+
+  const id = typeof conversationId === "object"
+    ? conversationId.id
+    : conversationId;
+
+  if(!id){
+    alert("Не удалось получить ID чата.");
+    return;
+  }
+
+  await openChat(id,person.username);
+  await loadChats();
 }
 
-async function openExistingChat(conversationId,userId){
- const {data:profile,error}=await db.from('profiles')
-  .select('username').eq('id',userId).maybeSingle();
 
- if(error || !profile){
-  document.getElementById('status').textContent='Не удалось открыть профиль собеседника.';
-  return;
- }
+// ЗАГРУЗКА СПИСКА ЧАТОВ
+async function loadChats(){
+  const list = document.getElementById("chatList");
 
- await showChat(conversationId,profile.username);
+  const {data:members,error} = await db
+    .from("conversation_members")
+    .select("conversation_id")
+    .eq("user_id",currentUser.id);
+
+  if(error){
+    list.textContent = "Ошибка загрузки чатов: " + error.message;
+    return;
+  }
+
+  list.innerHTML = "";
+
+  if(!members || members.length === 0){
+    list.innerHTML = "<p class='status'>У тебя пока нет чатов.</p>";
+    return;
+  }
+
+  for(const member of members){
+    const {data:otherMembers,error:memberError} = await db
+      .from("conversation_members")
+      .select("user_id")
+      .eq("conversation_id",member.conversation_id)
+      .neq("user_id",currentUser.id);
+
+    if(memberError || !otherMembers || otherMembers.length === 0){
+      continue;
+    }
+
+    const otherId = otherMembers[0].user_id;
+
+    const {data:person,error:profileError} = await db
+      .from("profiles")
+      .select("username,avatar_url,bio,last_seen")
+      .eq("id",otherId)
+      .maybeSingle();
+
+    if(profileError || !person) continue;
+
+    const item = document.createElement("div");
+    item.className = "user";
+
+    const avatar = document.createElement("img");
+    avatar.className = "avatar";
+    avatar.src = person.avatar_url ||
+      "https://placehold.co/100x100?text=ECHO";
+
+    const info = document.createElement("div");
+    info.className = "user-info";
+
+    const name = document.createElement("strong");
+    name.textContent = "@" + person.username;
+
+    const description = document.createElement("small");
+    description.textContent =
+      person.bio || formatLastSeen(person.last_seen);
+
+    info.append(name,description);
+    item.append(avatar,info);
+
+    item.onclick = ()=>openChat(
+      member.conversation_id,
+      person.username
+    );
+
+    list.appendChild(item);
+  }
 }
 
-async function showChat(conversationId,username){
- activeConversation=conversationId;
 
- document.getElementById('chatBox').classList.remove('hidden');
- document.getElementById('chatTitle').textContent='Чат с @'+username;
- document.getElementById('status').textContent='';
+// ОТКРЫТИЕ ЧАТА
+async function openChat(conversationId,username){
+  currentConversation = conversationId;
 
- await loadMessages();
+  document.getElementById("chatWindow").classList.remove("hidden");
+  document.getElementById("chatTitle").textContent =
+    "@" + username;
 
- if(activeChannel){
-  await db.removeChannel(activeChannel);
- }
+  document.getElementById("messages").innerHTML =
+    "<p class='status'>Загрузка сообщений...</p>";
 
- activeChannel=db.channel('chat-'+conversationId)
-  .on('postgres_changes',{
-   event:'INSERT',
-   schema:'public',
-   table:'messages',
-   filter:'conversation_id=eq.'+conversationId
-  },()=>{
-   loadMessages();
-  })
-  .subscribe();
+  await loadMessages();
+
+  if(currentChatChannel){
+    await db.removeChannel(currentChatChannel);
+    currentChatChannel = null;
+  }
+
+  currentChatChannel = db
+    .channel("echo-chat-" + conversationId)
+    .on(
+      "postgres_changes",
+      {
+        event:"INSERT",
+        schema:"public",
+        table:"messages",
+        filter:"conversation_id=eq." + conversationId
+      },
+      payload=>{
+        addMessage(payload.new);
+      }
+    )
+    .subscribe();
 }
 
+
+// ЗАГРУЗКА ИСТОРИИ СООБЩЕНИЙ
 async function loadMessages(){
- if(!activeConversation) return;
+  if(!currentConversation) return;
 
- const box=document.getElementById('messages');
- const {data,error}=await db.from('messages')
-  .select('id,sender_id,content,created_at')
-  .eq('conversation_id',activeConversation)
-  .order('created_at',{ascending:true});
+  const {data,error} = await db
+    .from("messages")
+    .select("*")
+    .eq("conversation_id",currentConversation)
+    .order("created_at",{ascending:true});
 
- if(error){
-  box.textContent='Ошибка загрузки сообщений: '+error.message;
-  return;
- }
+  const box = document.getElementById("messages");
 
- box.innerHTML='';
+  if(error){
+    box.textContent = "Ошибка загрузки: " + error.message;
+    return;
+  }
 
- if(!data.length){
-  box.textContent='Пока сообщений нет. Напиши первым! 💙';
-  return;
- }
+  box.innerHTML = "";
 
- data.forEach(msg=>{
-  const item=document.createElement('div');
-  item.className='message'+(msg.sender_id===currentUser.id?' mine':'');
-  const content=document.createElement('div');
-  content.textContent=msg.content;
-  const time=document.createElement('small');
-  time.textContent=new Date(msg.created_at).toLocaleString('ru-RU');
+  if(!data || data.length === 0){
+    box.innerHTML =
+      "<p class='status'>Начни разговор первым!</p>";
+    return;
+  }
+
+  data.forEach(message=>addMessage(message,false));
+
+  box.scrollTop = box.scrollHeight;
+}
+
+
+// ДОБАВЛЕНИЕ СООБЩЕНИЯ НА ЭКРАН
+function addMessage(message,scroll=true){
+  const box = document.getElementById("messages");
+
+  if(box.querySelector('[data-message-id="' + message.id + '"]')){
+    return;
+  }
+
+  const empty = box.querySelector(".status");
+  if(empty) empty.remove();
+
+  const item = document.createElement("div");
+
+  item.className = "message" +
+    (message.sender_id === currentUser.id ? " mine" : "");
+
+  item.dataset.messageId = message.id;
+
+  const content = document.createElement("div");
+  content.textContent = message.content;
+
+  const time = document.createElement("small");
+  time.textContent = new Date(message.created_at)
+    .toLocaleTimeString("ru-RU",{
+      hour:"2-digit",
+      minute:"2-digit"
+    });
+
   item.append(content,time);
   box.appendChild(item);
- });
 
- box.scrollTop=box.scrollHeight;
+  if(scroll){
+    box.scrollTop = box.scrollHeight;
+  }
 }
 
+
+// ОТПРАВКА СООБЩЕНИЯ
 async function sendMessage(){
- const input=document.getElementById('messageInput');
- const content=input.value.trim();
+  const input = document.getElementById("messageInput");
+  const status = document.getElementById("messageStatus");
 
- if(!content || !activeConversation) return;
+  const content = input.value.trim();
 
- if(content.length>5000){
-  document.getElementById('status').textContent='Сообщение слишком длинное. Максимум 5000 символов.';
-  return;
- }
+  if(!content || !currentConversation) return;
 
- const {error}=await db.from('messages').insert({
-  conversation_id:activeConversation,
-  sender_id:currentUser.id,
-  content:content
- });
+  input.disabled = true;
 
- if(error){
-  document.getElementById('status').textContent='Не удалось отправить: '+error.message;
-  return;
- }
+  const {error} = await db
+    .from("messages")
+    .insert({
+      conversation_id:currentConversation,
+      sender_id:currentUser.id,
+      content:content
+    });
 
- input.value='';
- document.getElementById('status').textContent='';
- await loadMessages();
+  input.disabled = false;
+
+  if(error){
+    status.textContent = "Ошибка отправки: " + error.message;
+    return;
+  }
+
+  input.value = "";
+  status.textContent = "";
+  input.focus();
 }
 
-async function loadChats(){
- const chats=document.getElementById('chats');
- const {data:members,error}=await db.from('conversation_members')
-  .select('conversation_id')
-  .eq('user_id',currentUser.id);
 
- if(error){
-  chats.textContent='Ошибка загрузки чатов: '+error.message;
-  return;
- }
+// ЗАКРЫТИЕ ЧАТА
+async function closeChat(){
+  if(currentChatChannel){
+    await db.removeChannel(currentChatChannel);
+    currentChatChannel = null;
+  }
 
- if(!members?.length){
-  chats.textContent='Пока чатов нет. Найди друга!';
-  return;
- }
+  currentConversation = null;
 
- chats.innerHTML='';
-
- for(const item of members){
-  const {data:others}=await db.from('conversation_members')
-   .select('user_id')
-   .eq('conversation_id',item.conversation_id)
-   .neq('user_id',currentUser.id);
-
-  if(!others?.length) continue;
-
-  const otherId=others[0].user_id;
-  const {data:profile}=await db.from('profiles')
-   .select('username')
-   .eq('id',otherId)
-   .maybeSingle();
-
-  if(!profile) continue;
-
-  const row=document.createElement('div');
-  row.className='user';
-
-  const label=document.createElement('strong');
-  label.textContent='@'+profile.username;
-
-  const btn=document.createElement('button');
-  btn.textContent='Открыть';
-  btn.onclick=()=>openExistingChat(item.conversation_id,otherId);
-
-  row.append(label,btn);
-  chats.appendChild(row);
- }
+  document.getElementById("chatWindow").classList.add("hidden");
 }
 
-async function logout(){
- if(activeChannel){
-  await db.removeChannel(activeChannel);
-  activeChannel=null;
- }
- await db.auth.signOut();
- currentUser=null;
- activeConversation=null;
 
- document.getElementById('messenger').classList.add('hidden');
- document.getElementById('auth').classList.remove('hidden');
- document.getElementById('chatBox').classList.add('hidden');
- document.getElementById('status').textContent='Ты вышел из ECHO.';
+// ВЫХОД
+async function signOut(){
+  if(currentChatChannel){
+    await db.removeChannel(currentChatChannel);
+    currentChatChannel = null;
+  }
+
+  if(window.lastSeenTimer){
+    clearInterval(window.lastSeenTimer);
+  }
+
+  await db.auth.signOut();
+
+  currentUser = null;
+  currentConversation = null;
+
+  messengerSection.classList.add("hidden");
+  authSection.classList.remove("hidden");
+
+  document.getElementById("authStatus").textContent =
+    "Ты вышел из ECHO.";
 }
 
-async function restore(){
- const {data}=await db.auth.getSession();
- if(data.session) await enterApp(data.session.user);
-}
 
-document.getElementById('messageInput').addEventListener('keydown',event=>{
- if(event.key==='Enter') sendMessage();
-});
+// ЗАПУСК
+restoreSession();
 
-restore();
 </script>
+
 </body>
 </html>
