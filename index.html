@@ -380,21 +380,14 @@ button{cursor:pointer}
     <h2>Добро пожаловать!</h2>
     <p>Твой мир общения начинается здесь.</p>
 
-    <input id="email" class="field" type="text"
-           placeholder="Электронная почта или старое имя">
-
-    <input id="username" class="field"
-           placeholder="@Имя пользователя (при регистрации)">
-
-    <input id="password" class="field" type="password"
-           placeholder="Пароль">
+    <input id="username" class="field" placeholder="@Имя пользователя">
+    <input id="password" class="field" type="password" placeholder="Пароль">
 
     <button class="primary" onclick="signIn()">Войти</button>
     <button class="secondary" onclick="signUp()">Создать аккаунт</button>
     <p id="authStatus" class="status"></p>
   </div>
 </div>
-
 
 <!-- ПРИЛОЖЕНИЕ -->
 <div id="app" class="app hidden">
@@ -488,7 +481,6 @@ button{cursor:pointer}
 
 </div>
 
-
 <!-- ОТКРЫТЫЙ ЧАТ -->
 <section id="chatScreen" class="chat-screen hidden">
   <header class="chat-header">
@@ -511,7 +503,6 @@ button{cursor:pointer}
   <p id="messageStatus" class="status" style="padding:0 14px"></p>
 </section>
 
-
 <script>
 const SUPABASE_URL = "https://rxkujvqysxwgyitbagml.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Uu1FzB-fXf-S21igtoadSg_8mETH-Uw";
@@ -524,7 +515,6 @@ let currentConversation = null;
 let currentChatChannel = null;
 let currentChatPerson = null;
 let searchTimer = null;
-
 
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 function cleanUsername(value){
@@ -555,17 +545,10 @@ function formatTime(value){
   });
 }
 
-
-// РЕГИСТРАЦИЯ ПО ЭЛЕКТРОННОЙ ПОЧТЕ
+// РЕГИСТРАЦИЯ
 async function signUp(){
-  const email = document.getElementById("email").value.trim().toLowerCase();
   const username = cleanUsername(document.getElementById("username").value);
   const password = document.getElementById("password").value;
-
-  if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
-    showStatus("authStatus","Введи действующий адрес электронной почты.");
-    return;
-  }
 
   if(username.length < 3){
     showStatus("authStatus","Имя должно содержать минимум 3 символа.");
@@ -580,16 +563,13 @@ async function signUp(){
   showStatus("authStatus","Создаём аккаунт...");
 
   const {data,error} = await db.auth.signUp({
-    email:email,
+    email:username+"@echo.invalid",
     password:password,
-    options:{
-      emailRedirectTo:"https://ficovgleb-dev.github.io/echo-messenger/",
-      data:{username:username}
-    }
+    options:{data:{username:username}}
   });
 
   if(error){
-    showStatus("authStatus","Ошибка регистрации: "+error.message);
+    showStatus("authStatus",error.message);
     return;
   }
 
@@ -597,32 +577,24 @@ async function signUp(){
     currentUser = data.user;
     await enterApp();
   }else{
-    showStatus(
-      "authStatus",
-      "Аккаунт создан! ❤️ Проверь почту и нажми на ссылку подтверждения."
-    );
+    showStatus("authStatus","Аккаунт создан. Теперь войди.");
   }
 }
 
-
-// ВХОД ПО ПОЧТЕ ИЛИ СТАРОМУ ИМЕНИ
+// ВХОД
 async function signIn(){
-  const login = document.getElementById("email").value.trim().toLowerCase();
+  const username = cleanUsername(document.getElementById("username").value);
   const password = document.getElementById("password").value;
 
-  if(!login || !password){
-    showStatus("authStatus","Введи почту или старое имя и пароль.");
+  if(!username || !password){
+    showStatus("authStatus","Введи имя и пароль.");
     return;
   }
-
-  const email = login.includes("@") && !login.startsWith("@")
-    ? login
-    : cleanUsername(login)+"@echo.invalid";
 
   showStatus("authStatus","Входим...");
 
   const {data,error} = await db.auth.signInWithPassword({
-    email:email,
+    email:username+"@echo.invalid",
     password:password
   });
 
@@ -635,7 +607,6 @@ async function signIn(){
   await enterApp();
 }
 
-
 // ВОССТАНОВЛЕНИЕ СЕССИИ
 async function restoreSession(){
   const {data} = await db.auth.getSession();
@@ -644,7 +615,6 @@ async function restoreSession(){
     await enterApp();
   }
 }
-
 
 // ЗАПУСК ПРИЛОЖЕНИЯ
 async function enterApp(){
@@ -680,7 +650,6 @@ async function enterApp(){
   await loadChats();
 }
 
-
 // ПОСЛЕДНЕЕ ПОСЕЩЕНИЕ
 async function updateLastSeen(){
   if(!currentUser) return;
@@ -692,7 +661,6 @@ async function updateLastSeen(){
 
   if(error) console.error("Last seen:",error);
 }
-
 
 // ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК
 function showTab(tab){
@@ -707,7 +675,6 @@ function showTab(tab){
 
   document.getElementById("searchPanel").classList.add("hidden");
 }
-
 
 // ПОИСК
 function toggleSearch(){
@@ -728,7 +695,6 @@ function openSettings(){
   document.getElementById("settingsPage").classList.remove("hidden");
   document.getElementById("bottomNav").classList.add("hidden");
 }
-
 
 // ПОИСК ПОЛЬЗОВАТЕЛЕЙ
 function searchUsers(){
@@ -772,7 +738,6 @@ async function runSearch(){
   });
 }
 
-
 // КАРТОЧКА ПОЛЬЗОВАТЕЛЯ
 function makePersonItem(person){
   const item = document.createElement("div");
@@ -798,7 +763,6 @@ function makePersonItem(person){
   return item;
 }
 
-
 // СОЗДАНИЕ / ОТКРЫТИЕ ЛИЧНОГО ЧАТА
 async function openChatWith(person){
   const {data,error} = await db.rpc("create_direct_conversation",{
@@ -823,7 +787,6 @@ async function openChatWith(person){
   await openChat(conversationId,person);
   await loadChats();
 }
-
 
 // ЗАГРУЗКА ЧАТОВ
 async function loadChats(){
@@ -913,7 +876,6 @@ async function loadChats(){
   }
 }
 
-
 // ОТКРЫТИЕ ЧАТА
 async function openChat(conversationId,person){
   currentConversation = conversationId;
@@ -951,7 +913,6 @@ async function openChat(conversationId,person){
     .subscribe();
 }
 
-
 // ЗАГРУЗКА СООБЩЕНИЙ
 async function loadMessages(){
   const box = document.getElementById("messages");
@@ -978,7 +939,6 @@ async function loadMessages(){
   data.forEach(message=>addMessage(message,false));
   box.scrollTop = box.scrollHeight;
 }
-
 
 // ОТОБРАЖЕНИЕ СООБЩЕНИЯ
 function addMessage(message,scroll=true){
@@ -1007,7 +967,6 @@ function addMessage(message,scroll=true){
 
   if(scroll) box.scrollTop = box.scrollHeight;
 }
-
 
 // ОТПРАВКА СООБЩЕНИЯ
 async function sendMessage(){
@@ -1039,7 +998,6 @@ async function sendMessage(){
   input.focus();
 }
 
-
 // НАЗАД ИЗ ЧАТА
 async function closeChat(){
   if(currentChatChannel){
@@ -1055,7 +1013,6 @@ async function closeChat(){
 
   await loadChats();
 }
-
 
 // СОХРАНЕНИЕ ПРОФИЛЯ
 async function saveProfile(){
@@ -1121,7 +1078,6 @@ async function saveProfile(){
   status.textContent = "Профиль сохранён! ❤️";
 }
 
-
 // СМЕНА ПАРОЛЯ
 async function changePassword(){
   const password = document.getElementById("newPassword").value;
@@ -1143,7 +1099,6 @@ async function changePassword(){
   status.textContent = "Пароль успешно изменён!";
 }
 
-
 // ТЕМА
 function toggleTheme(){
   document.body.classList.toggle("dark");
@@ -1156,7 +1111,6 @@ function toggleTheme(){
 if(localStorage.getItem("echo-theme")==="dark"){
   document.body.classList.add("dark");
 }
-
 
 // ВЫХОД
 async function signOut(){
@@ -1177,7 +1131,6 @@ async function signOut(){
   document.getElementById("authScreen").classList.remove("hidden");
   document.getElementById("password").value = "";
 }
-
 
 // ЗАПУСК
 restoreSession();
