@@ -380,8 +380,14 @@ button{cursor:pointer}
     <h2>Добро пожаловать!</h2>
     <p>Твой мир общения начинается здесь.</p>
 
-    <input id="username" class="field" placeholder="@Имя пользователя">
-    <input id="password" class="field" type="password" placeholder="Пароль">
+    <input id="email" class="field" type="text"
+           placeholder="Электронная почта или старое имя">
+
+    <input id="username" class="field"
+           placeholder="@Имя пользователя (при регистрации)">
+
+    <input id="password" class="field" type="password"
+           placeholder="Пароль">
 
     <button class="primary" onclick="signIn()">Войти</button>
     <button class="secondary" onclick="signUp()">Создать аккаунт</button>
@@ -550,10 +556,16 @@ function formatTime(value){
 }
 
 
-// РЕГИСТРАЦИЯ
+// РЕГИСТРАЦИЯ ПО ЭЛЕКТРОННОЙ ПОЧТЕ
 async function signUp(){
+  const email = document.getElementById("email").value.trim().toLowerCase();
   const username = cleanUsername(document.getElementById("username").value);
   const password = document.getElementById("password").value;
+
+  if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    showStatus("authStatus","Введи действующий адрес электронной почты.");
+    return;
+  }
 
   if(username.length < 3){
     showStatus("authStatus","Имя должно содержать минимум 3 символа.");
@@ -568,13 +580,16 @@ async function signUp(){
   showStatus("authStatus","Создаём аккаунт...");
 
   const {data,error} = await db.auth.signUp({
-    email:username+"@echo.invalid",
+    email:email,
     password:password,
-    options:{data:{username:username}}
+    options:{
+      emailRedirectTo:"https://ficovgleb-dev.github.io/echo-messenger/",
+      data:{username:username}
+    }
   });
 
   if(error){
-    showStatus("authStatus",error.message);
+    showStatus("authStatus","Ошибка регистрации: "+error.message);
     return;
   }
 
@@ -582,25 +597,32 @@ async function signUp(){
     currentUser = data.user;
     await enterApp();
   }else{
-    showStatus("authStatus","Аккаунт создан. Теперь войди.");
+    showStatus(
+      "authStatus",
+      "Аккаунт создан! ❤️ Проверь почту и нажми на ссылку подтверждения."
+    );
   }
 }
 
 
-// ВХОД
+// ВХОД ПО ПОЧТЕ ИЛИ СТАРОМУ ИМЕНИ
 async function signIn(){
-  const username = cleanUsername(document.getElementById("username").value);
+  const login = document.getElementById("email").value.trim().toLowerCase();
   const password = document.getElementById("password").value;
 
-  if(!username || !password){
-    showStatus("authStatus","Введи имя и пароль.");
+  if(!login || !password){
+    showStatus("authStatus","Введи почту или старое имя и пароль.");
     return;
   }
+
+  const email = login.includes("@") && !login.startsWith("@")
+    ? login
+    : cleanUsername(login)+"@echo.invalid";
 
   showStatus("authStatus","Входим...");
 
   const {data,error} = await db.auth.signInWithPassword({
-    email:username+"@echo.invalid",
+    email:email,
     password:password
   });
 
