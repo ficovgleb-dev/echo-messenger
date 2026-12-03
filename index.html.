@@ -1,0 +1,87 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECHO Messenger</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#eef2f8;color:#182235}
+.app{max-width:480px;margin:auto;min-height:100vh;background:white;padding:22px}
+header{display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:30px;font-weight:bold;color:#3979ee}
+button{border:0;border-radius:12px;padding:13px 17px;background:#3979ee;color:white;font-size:15px;cursor:pointer}
+input{width:100%;padding:15px;margin:9px 0;border:1px solid #dce2ed;border-radius:12px;font-size:16px}
+h2{margin-top:35px}
+.muted{color:#8190a5;font-size:14px}
+.chat{padding:16px;border-bottom:1px solid #edf0f5;display:flex;gap:12px;align-items:center}
+.avatar{width:45px;height:45px;border-radius:50%;background:#e5edff;color:#3979ee;display:grid;place-items:center;font-weight:bold}
+.hidden{display:none}
+.dark{background:#121927;color:#f4f6fb}
+.dark .app{background:#1b2638}
+.dark input{background:#263449;color:white;border-color:#46546a}
+.dark .chat{border-color:#344156}
+.dark .muted{color:#aab7ca}
+#status{margin-top:12px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<div class="logo">ECHO</div>
+<button onclick="toggleTheme()">🌙 Тема</button>
+</header>
+
+<section id="auth">
+<h2>Добро пожаловать в ECHO</h2>
+<p class="muted">Общайся с друзьями в любой точке мира.</p>
+<input id="username" placeholder="@ТвойName">
+<input id="password" type="password" placeholder="Пароль">
+<button style="width:100%" onclick="login()">Войти / Регистрация</button>
+<p class="muted">Имя пользователя — от 3 до 24 символов.</p>
+</section>
+
+<section id="messenger" class="hidden">
+<h2>Привет, <span id="myname"></span>!</h2>
+<input id="search" placeholder="Найти пользователя по @Name">
+<button style="width:100%" onclick="searchUser()">Найти</button>
+<div id="results"></div>
+<h2>Мои чаты</h2>
+<div id="chats">
+<p class="muted">Пока чатов нет. Найди друга!</p>
+</div>
+<button onclick="logout()" style="background:#8793a5">Выйти</button>
+</section>
+<div id="status"></div>
+</div>
+<script>
+function toggleTheme(){
+ document.body.classList.toggle('dark');
+}
+function login(){
+ const name=document.getElementById('username').value.trim().replace(/^@/,'').toLowerCase();
+ const pass=document.getElementById('password').value;
+ if(!/^[a-z0-9_]{3,24}$/.test(name)){
+  alert('Имя должно содержать 3–24 символа: латинские буквы, цифры или _');
+  return;
+ }
+ if(pass.length<8){
+  alert('Пароль должен содержать минимум 8 символов');
+  return;
+ }
+ document.getElementById('myname').textContent='@'+name;
+ document.getElementById('auth').classList.add('hidden');
+ document.getElementById('messenger').classList.remove('hidden');
+ document.getElementById('status').textContent='Демонстрационный режим. Регистрация ещё не подключена.';
+}
+function searchUser(){
+ document.getElementById('results').textContent='Поиск появится после подключения Supabase.';
+}
+function logout(){
+ document.getElementById('messenger').classList.add('hidden');
+ document.getElementById('auth').classList.remove('hidden');
+}
+</script>
+</body>
+</html>
