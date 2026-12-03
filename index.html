@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -24,6 +23,16 @@ input{width:100%;padding:15px;margin:9px 0;border:1px solid #dce3ee;border-radiu
 .user button{padding:10px 13px}
 .hidden{display:none}
 #status{margin-top:15px;font-size:14px;overflow-wrap:anywhere}
+#messages{height:320px;overflow-y:auto;border:1px solid #e3eaf4;border-radius:12px;padding:10px;margin:15px 0}
+.dark #messages{border-color:#40516a}
+.message{background:#eaf1ff;padding:10px 13px;border-radius:13px;margin:8px 0;max-width:85%;overflow-wrap:anywhere}
+.dark .message{background:#30425e}
+.message.mine{margin-left:auto;background:#d7e8ff}
+.dark .message.mine{background:#24528b}
+.message small{display:block;color:#71819a;font-size:11px;margin-top:5px}
+.sendrow{display:flex;gap:8px;align-items:center}
+.sendrow input{flex:1;min-width:0}
+.sendrow button{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -58,8 +67,11 @@ input{width:100%;padding:15px;margin:9px 0;border:1px solid #dce3ee;border-radiu
 
 <div class="card hidden" id="chatBox">
 <h3 id="chatTitle">Личный чат</h3>
-<p class="small">Чат создан! Следующим шагом включим отправку сообщений.</p>
-<p id="chatId" class="small"></p>
+<div id="messages"></div>
+<div class="sendrow">
+<input id="messageInput" placeholder="Напиши сообщение...">
+<button onclick="sendMessage()">Отправить</button>
+</div>
 </div>
 
 <button onclick="logout()" style="margin-top:20px;background:#8793a5">Выйти</button>
@@ -76,6 +88,8 @@ const db=window.supabase.createClient(
 
 let isRegister=false;
 let currentUser=null;
+let activeConversation=null;
+let activeChannel=null;
 
 function toggleTheme(){
  document.body.classList.toggle('dark');
@@ -107,8 +121,8 @@ async function submitAuth(){
 
  status.textContent='Подключаемся...';
  const email=name+'@echo.invalid';
-
  let result;
+
  if(isRegister){
   result=await db.auth.signUp({
    email,password,
@@ -183,7 +197,7 @@ async function searchUsers(){
 
 async function openChat(person){
  const status=document.getElementById('status');
- status.textContent='Создаём личный чат...';
+ status.textContent='Открываем чат...';
 
  const {data,error}=await db.rpc('create_direct_conversation',{
   target_user_id:person.id
@@ -194,11 +208,107 @@ async function openChat(person){
   return;
  }
 
- document.getElementById('chatBox').classList.remove('hidden');
- document.getElementById('chatTitle').textContent='Чат с @'+person.username;
- document.getElementById('chatId').textContent='Личный чат создан.';
- status.textContent='Готово! 💙';
+ await showChat(data,person.username);
  await loadChats();
+}
+
+async function openExistingChat(conversationId,userId){
+ const {data:profile,error}=await db.from('profiles')
+  .select('username').eq('id',userId).maybeSingle();
+
+ if(error || !profile){
+  document.getElementById('status').textContent='Не удалось открыть профиль собеседника.';
+  return;
+ }
+
+ await showChat(conversationId,profile.username);
+}
+
+async function showChat(conversationId,username){
+ activeConversation=conversationId;
+
+ document.getElementById('chatBox').classList.remove('hidden');
+ document.getElementById('chatTitle').textContent='Чат с @'+username;
+ document.getElementById('status').textContent='';
+
+ await loadMessages();
+
+ if(activeChannel){
+  await db.removeChannel(activeChannel);
+ }
+
+ activeChannel=db.channel('chat-'+conversationId)
+  .on('postgres_changes',{
+   event:'INSERT',
+   schema:'public',
+   table:'messages',
+   filter:'conversation_id=eq.'+conversationId
+  },()=>{
+   loadMessages();
+  })
+  .subscribe();
+}
+
+async function loadMessages(){
+ if(!activeConversation) return;
+
+ const box=document.getElementById('messages');
+ const {data,error}=await db.from('messages')
+  .select('id,sender_id,content,created_at')
+  .eq('conversation_id',activeConversation)
+  .order('created_at',{ascending:true});
+
+ if(error){
+  box.textContent='Ошибка загрузки сообщений: '+error.message;
+  return;
+ }
+
+ box.innerHTML='';
+
+ if(!data.length){
+  box.textContent='Пока сообщений нет. Напиши первым! 💙';
+  return;
+ }
+
+ data.forEach(msg=>{
+  const item=document.createElement('div');
+  item.className='message'+(msg.sender_id===currentUser.id?' mine':'');
+  const content=document.createElement('div');
+  content.textContent=msg.content;
+  const time=document.createElement('small');
+  time.textContent=new Date(msg.created_at).toLocaleString('ru-RU');
+  item.append(content,time);
+  box.appendChild(item);
+ });
+
+ box.scrollTop=box.scrollHeight;
+}
+
+async function sendMessage(){
+ const input=document.getElementById('messageInput');
+ const content=input.value.trim();
+
+ if(!content || !activeConversation) return;
+
+ if(content.length>5000){
+  document.getElementById('status').textContent='Сообщение слишком длинное. Максимум 5000 символов.';
+  return;
+ }
+
+ const {error}=await db.from('messages').insert({
+  conversation_id:activeConversation,
+  sender_id:currentUser.id,
+  content:content
+ });
+
+ if(error){
+  document.getElementById('status').textContent='Не удалось отправить: '+error.message;
+  return;
+ }
+
+ input.value='';
+ document.getElementById('status').textContent='';
+ await loadMessages();
 }
 
 async function loadChats(){
@@ -211,12 +321,14 @@ async function loadChats(){
   chats.textContent='Ошибка загрузки чатов: '+error.message;
   return;
  }
+
  if(!members?.length){
   chats.textContent='Пока чатов нет. Найди друга!';
   return;
  }
 
  chats.innerHTML='';
+
  for(const item of members){
   const {data:others}=await db.from('conversation_members')
    .select('user_id')
@@ -225,23 +337,38 @@ async function loadChats(){
 
   if(!others?.length) continue;
 
+  const otherId=others[0].user_id;
   const {data:profile}=await db.from('profiles')
    .select('username')
-   .eq('id',others[0].user_id)
+   .eq('id',otherId)
    .maybeSingle();
 
   if(!profile) continue;
 
   const row=document.createElement('div');
   row.className='user';
-  row.textContent='@'+profile.username;
+
+  const label=document.createElement('strong');
+  label.textContent='@'+profile.username;
+
+  const btn=document.createElement('button');
+  btn.textContent='Открыть';
+  btn.onclick=()=>openExistingChat(item.conversation_id,otherId);
+
+  row.append(label,btn);
   chats.appendChild(row);
  }
 }
 
 async function logout(){
+ if(activeChannel){
+  await db.removeChannel(activeChannel);
+  activeChannel=null;
+ }
  await db.auth.signOut();
  currentUser=null;
+ activeConversation=null;
+
  document.getElementById('messenger').classList.add('hidden');
  document.getElementById('auth').classList.remove('hidden');
  document.getElementById('chatBox').classList.add('hidden');
@@ -252,6 +379,11 @@ async function restore(){
  const {data}=await db.auth.getSession();
  if(data.session) await enterApp(data.session.user);
 }
+
+document.getElementById('messageInput').addEventListener('keydown',event=>{
+ if(event.key==='Enter') sendMessage();
+});
+
 restore();
 </script>
 </body>
