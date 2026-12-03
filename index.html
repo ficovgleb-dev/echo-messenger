@@ -5,83 +5,172 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ECHO Messenger</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:Arial,sans-serif;background:#eef2f8;color:#182235}
-.app{max-width:480px;margin:auto;min-height:100vh;background:white;padding:22px}
-header{display:flex;justify-content:space-between;align-items:center}
-.logo{font-size:30px;font-weight:bold;color:#3979ee}
-button{border:0;border-radius:12px;padding:13px 17px;background:#3979ee;color:white;font-size:15px;cursor:pointer}
-input{width:100%;padding:15px;margin:9px 0;border:1px solid #dce2ed;border-radius:12px;font-size:16px}
-h2{margin-top:35px}
-.muted{color:#8190a5;font-size:14px}
-.chat{padding:16px;border-bottom:1px solid #edf0f5;display:flex;gap:12px;align-items:center}
-.avatar{width:45px;height:45px;border-radius:50%;background:#e5edff;color:#3979ee;display:grid;place-items:center;font-weight:bold}
+body{
+ margin:0;min-height:100vh;display:flex;align-items:center;
+ justify-content:center;padding:20px;
+ font-family:Arial,sans-serif;
+ background:linear-gradient(135deg,#dceaff,#f4f6ff);
+ color:#18243b;transition:.3s
+}
+body.dark{background:#101827;color:#fff}
+.card{
+ width:100%;max-width:410px;background:white;padding:35px;
+ border-radius:25px;box-shadow:0 15px 50px #263e681c;text-align:center
+}
+.dark .card{background:#1c293d}
+.logo{font-size:42px;font-weight:800;letter-spacing:5px;color:#3979ee}
+.subtitle{color:#8190a5;margin-bottom:28px}
+input{
+ width:100%;padding:16px;margin:9px 0;border:1px solid #dce3ee;
+ border-radius:13px;font-size:16px;outline:none
+}
+.dark input{background:#26364d;color:white;border-color:#465773}
+button{
+ width:100%;padding:15px;margin-top:12px;border:0;border-radius:13px;
+ background:#3979ee;color:white;font-size:16px;font-weight:bold
+}
+button.secondary{background:#eaf1ff;color:#3979ee}
+.dark button.secondary{background:#30415c;color:white}
+.theme{position:fixed;top:18px;right:18px;width:auto;padding:10px 15px}
+.small{font-size:13px;color:#8190a5;line-height:1.5}
+#status{margin-top:18px;font-size:14px;line-height:1.5}
 .hidden{display:none}
-.dark{background:#121927;color:#f4f6fb}
-.dark .app{background:#1b2638}
-.dark input{background:#263449;color:white;border-color:#46546a}
-.dark .chat{border-color:#344156}
-.dark .muted{color:#aab7ca}
-#status{margin-top:12px;font-size:14px}
 </style>
 </head>
 <body>
-<div class="app">
-<header>
-<div class="logo">ECHO</div>
-<button onclick="toggleTheme()">🌙 Тема</button>
-</header>
+<button class="theme" onclick="toggleTheme()">🌙 Тема</button>
 
-<section id="auth">
-<h2>Добро пожаловать в ECHO</h2>
-<p class="muted">Общайся с друзьями в любой точке мира.</p>
-<input id="username" placeholder="@ТвойName">
-<input id="password" type="password" placeholder="Пароль">
-<button style="width:100%" onclick="login()">Войти / Регистрация</button>
-<p class="muted">Имя пользователя — от 3 до 24 символов.</p>
-</section>
+<div class="card">
+ <div class="logo">ECHO</div>
+ <p class="subtitle">Твой мир общения</p>
 
-<section id="messenger" class="hidden">
-<h2>Привет, <span id="myname"></span>!</h2>
-<input id="search" placeholder="Найти пользователя по @Name">
-<button style="width:100%" onclick="searchUser()">Найти</button>
-<div id="results"></div>
-<h2>Мои чаты</h2>
-<div id="chats">
-<p class="muted">Пока чатов нет. Найди друга!</p>
+ <section id="auth">
+  <h2 id="heading">Добро пожаловать!</h2>
+  <p class="small" id="description">Войди в свой аккаунт ECHO</p>
+
+  <input id="username" placeholder="@Name" autocomplete="username">
+  <input id="password" type="password" placeholder="Пароль"
+   autocomplete="current-password">
+
+  <button id="mainButton" onclick="submitAuth()">Войти</button>
+  <button class="secondary" id="switchButton" onclick="switchMode()">
+   Создать аккаунт
+  </button>
+  <p class="small">Имя: латинские буквы, цифры и _ (3–24 символа). Пароль — минимум 8 символов.</p>
+ </section>
+
+ <section id="account" class="hidden">
+  <h2>Ты в ECHO! 💙</h2>
+  <p id="welcome"></p>
+  <button onclick="logout()">Выйти</button>
+ </section>
+
+ <div id="status"></div>
 </div>
-<button onclick="logout()" style="background:#8793a5">Выйти</button>
-</section>
-<div id="status"></div>
-</div>
+
 <script>
+const client = window.supabase.createClient(
+ 'https://rxkujvqysxwgyitbagml.supabase.co',
+ 'sb_publishable_Uu1FzB-fXf-S21igtoadSg_8mETH-Uw'
+);
+
+let isRegister = false;
+
 function toggleTheme(){
  document.body.classList.toggle('dark');
 }
-function login(){
- const name=document.getElementById('username').value.trim().replace(/^@/,'').toLowerCase();
- const pass=document.getElementById('password').value;
+
+function switchMode(){
+ isRegister = !isRegister;
+ document.getElementById('heading').textContent =
+  isRegister ? 'Создать аккаунт' : 'Добро пожаловать!';
+ document.getElementById('description').textContent =
+  isRegister ? 'Присоединяйся к ECHO' : 'Войди в свой аккаунт ECHO';
+ document.getElementById('mainButton').textContent =
+  isRegister ? 'Зарегистрироваться' : 'Войти';
+ document.getElementById('switchButton').textContent =
+  isRegister ? 'У меня уже есть аккаунт' : 'Создать аккаунт';
+ document.getElementById('password').autocomplete =
+  isRegister ? 'new-password' : 'current-password';
+ document.getElementById('status').textContent = '';
+}
+
+async function submitAuth(){
+ const name = document.getElementById('username').value
+  .trim().replace(/^@/,'').toLowerCase();
+ const password = document.getElementById('password').value;
+ const status = document.getElementById('status');
+ const button = document.getElementById('mainButton');
+
  if(!/^[a-z0-9_]{3,24}$/.test(name)){
-  alert('Имя должно содержать 3–24 символа: латинские буквы, цифры или _');
+  status.textContent='Проверь @Name: нужны латинские буквы, цифры или _.';
   return;
  }
- if(pass.length<8){
-  alert('Пароль должен содержать минимум 8 символов');
+ if(password.length < 8){
+  status.textContent='Пароль должен содержать минимум 8 символов.';
   return;
  }
- document.getElementById('myname').textContent='@'+name;
+
+ button.disabled=true;
+ status.textContent='Подключаемся к ECHO...';
+
+ const email = name + '@echo.invalid';
+ let result;
+
+ if(isRegister){
+  result = await client.auth.signUp({
+   email:email,
+   password:password,
+   options:{data:{username:name}}
+  });
+ }else{
+  result = await client.auth.signInWithPassword({
+   email:email,
+   password:password
+  });
+ }
+
+ button.disabled=false;
+
+ if(result.error){
+  status.textContent='Не получилось: '+result.error.message;
+  return;
+ }
+
+ if(!result.data.session){
+  status.textContent='Аккаунт создан. Проверь настройки подтверждения регистрации в Supabase.';
+  return;
+ }
+
+ showAccount(name);
+}
+
+function showAccount(name){
  document.getElementById('auth').classList.add('hidden');
- document.getElementById('messenger').classList.remove('hidden');
- document.getElementById('status').textContent='Демонстрационный режим. Регистрация ещё не подключена.';
+ document.getElementById('account').classList.remove('hidden');
+ document.getElementById('welcome').textContent='Ты вошёл как @'+name;
+ document.getElementById('status').textContent='';
 }
-function searchUser(){
- document.getElementById('results').textContent='Поиск появится после подключения Supabase.';
-}
-function logout(){
- document.getElementById('messenger').classList.add('hidden');
+
+async function logout(){
+ await client.auth.signOut();
+ document.getElementById('account').classList.add('hidden');
  document.getElementById('auth').classList.remove('hidden');
+ document.getElementById('password').value='';
+ document.getElementById('status').textContent='Ты вышел из аккаунта.';
 }
+
+async function restoreSession(){
+ const {data} = await client.auth.getSession();
+ if(data.session){
+  const name = data.session.user.user_metadata.username || 'пользователь';
+  showAccount(name);
+ }
+}
+restoreSession();
 </script>
 </body>
 </html>
