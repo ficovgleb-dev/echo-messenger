@@ -464,6 +464,21 @@ button{cursor:pointer}
       <p id="profileStatus" class="status"></p>
     </div>
 
+    <div id="globalAdminPanel" class="settings-card hidden">
+      <strong>👑 Администрирование ECHO</strong>
+      <p class="status">Глобальный администратор: @Glebuk. Здесь можно навсегда блокировать аккаунты и снимать блокировку.</p>
+      <label class="settings-label">Имя пользователя для блокировки</label>
+      <input id="globalBanUsername" placeholder="@username">
+      <label class="settings-label">Причина (необязательно)</label>
+      <input id="globalBanReason" placeholder="Причина блокировки">
+      <button class="danger" onclick="globalBanUser()">Заблокировать навсегда</button>
+      <label class="settings-label">Снять блокировку с пользователя</label>
+      <input id="globalUnbanUsername" placeholder="@username">
+      <button class="secondary" onclick="globalUnbanUser()">Разблокировать</button>
+      <button class="secondary" onclick="refreshGlobalBanList()">Обновить список блокировок</button>
+      <div id="globalBanList" class="status" style="margin-top:10px">Список блокировок ещё не загружен.</div>
+    </div>
+
     <div class="settings-card">
       <strong>Безопасность</strong>
       <label class="settings-label">Новый пароль</label>
@@ -648,6 +663,14 @@ async function enterApp(){
   document.getElementById("authScreen").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
 
+  const {data:banState,error:banCheckError}=await db.rpc("is_current_user_banned");
+  if(banCheckError){console.error(banCheckError);alert("Не удалось проверить статус аккаунта. Попробуй позже.");await db.auth.signOut();document.getElementById("app").classList.add("hidden");document.getElementById("authScreen").classList.remove("hidden");return;}
+  if(banState===true){alert("Этот аккаунт заблокирован в ECHO навсегда. Обратись к администратору.");await db.auth.signOut();currentUser=null;document.getElementById("app").classList.add("hidden");document.getElementById("authScreen").classList.remove("hidden");return;}
+  const {data:adminState,error:adminCheckError}=await db.rpc("is_messenger_superadmin");
+  const isGlobalAdmin=!adminCheckError && adminState===true;
+  const adminPanel=document.getElementById("globalAdminPanel");
+  if(adminPanel) adminPanel.classList.toggle("hidden",!isGlobalAdmin);
+
   const {data,error} = await db
     .from("profiles")
     .select("username,avatar_url,bio,last_seen")
@@ -676,6 +699,39 @@ async function enterApp(){
 
   showTab("chats");
   await loadChats();
+}
+
+// ГЛОБАЛЬНОЕ АДМИНИСТРИРОВАНИЕ ECHO
+async function globalBanUser(){
+  const username=document.getElementById("globalBanUsername").value.trim();
+  const reason=document.getElementById("globalBanReason").value.trim();
+  if(!username){alert("Укажи имя пользователя.");return;}
+  if(!confirm("Навсегда заблокировать @"+username.replace(/^@/,"")+" во всём ECHO?")) return;
+  const {data,error}=await db.rpc("ban_messenger_user",{p_username:username,p_reason:reason||null});
+  if(error){alert("Не удалось заблокировать: "+error.message);return;}
+  alert(data||"Пользователь заблокирован.");
+  document.getElementById("globalBanUsername").value="";
+  document.getElementById("globalBanReason").value="";
+  await refreshGlobalBanList();
+}
+async function globalUnbanUser(){
+  const username=document.getElementById("globalUnbanUsername").value.trim();
+  if(!username){alert("Укажи имя пользователя.");return;}
+  if(!confirm("Снять блокировку с @"+username.replace(/^@/,"")+"?")) return;
+  const {data,error}=await db.rpc("unban_messenger_user",{p_username:username});
+  if(error){alert("Не удалось разблокировать: "+error.message);return;}
+  alert(data||"Блокировка снята.");
+  document.getElementById("globalUnbanUsername").value="";
+  await refreshGlobalBanList();
+}
+async function refreshGlobalBanList(){
+  const box=document.getElementById("globalBanList");
+  if(!box) return;
+  box.textContent="Загружаем...";
+  const {data,error}=await db.rpc("list_messenger_bans");
+  if(error){box.textContent="Ошибка: "+error.message;return;}
+  if(!data?.length){box.textContent="Активных блокировок нет.";return;}
+  box.textContent=data.map(row=>"@"+row.username+" — "+(row.reason||"без указания причины")+" ("+new Date(row.banned_at).toLocaleString("ru-RU")+")").join("\n");
 }
 
 // PUSH-УВЕДОМЛЕНИЯ
