@@ -210,6 +210,27 @@ button{cursor:pointer}
 #chatAvatar{object-fit:cover}
 
 .message.deleted .message-body{font-style:italic;color:#8290a5}
+.stories-wrap{padding:16px 18px 8px;border-bottom:1px solid var(--border);background:var(--panel)}
+.stories-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.stories-title{font-size:17px;font-weight:800}.stories-hint{font-size:11px;color:var(--muted)}
+.stories-row{display:flex;gap:14px;overflow-x:auto;padding:2px 1px 9px;scrollbar-width:none}.stories-row::-webkit-scrollbar{display:none}
+.story-bubble{border:0;background:transparent;color:var(--text);padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:66px;max-width:70px;font-size:11px}
+.story-ring{width:62px;height:62px;border-radius:50%;padding:3px;background:linear-gradient(135deg,#7c4dff,#ff4f91,#ffb347);display:grid;place-items:center}
+.story-ring img,.story-ring .story-initial{width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid var(--panel);background:var(--soft);display:grid;place-items:center;font-size:22px}
+.story-add .story-ring{background:var(--soft);border:1px dashed var(--blue);color:var(--blue);font-size:28px}
+.story-viewer{position:fixed;inset:0;z-index:1100;background:#05070d;display:flex;align-items:center;justify-content:center;padding:20px}.story-viewer.hidden{display:none}
+.story-viewer-inner{position:relative;width:min(100%,480px);height:min(88dvh,850px);display:flex;align-items:center;justify-content:center;border-radius:24px;overflow:hidden;background:#101827}
+.story-viewer-media{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
+.story-viewer-top{position:absolute;top:0;left:0;right:0;padding:20px 16px;background:linear-gradient(#0009,transparent);color:white;z-index:2}
+.story-viewer-caption{position:absolute;bottom:0;left:0;right:0;padding:35px 18px 22px;color:white;background:linear-gradient(transparent,#000b);font-size:15px}
+.story-viewer-close{position:absolute;right:14px;top:14px;border:0;background:#ffffff25;color:white;border-radius:50%;width:38px;height:38px;font-size:22px;z-index:4}
+.fav-item{padding:14px;border:1px solid var(--border);border-radius:16px;margin:10px 0;background:var(--panel)}.fav-actions{display:flex;gap:8px;margin-top:10px}.fav-actions button{border:0;border-radius:10px;padding:8px 11px;background:var(--soft);color:var(--blue);font-weight:700}
+.message-reactions{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}.reaction-chip{border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:14px;padding:3px 7px;font-size:12px}.reaction-chip.mine{border-color:var(--blue);background:var(--soft)}
+.message-tools{display:flex;gap:5px;align-items:center;margin-top:5px;flex-wrap:wrap}.message-tools button{border:0;background:transparent;color:var(--muted);font-size:12px;padding:3px 5px}
+.message-expiry{border:0;background:var(--bg);color:var(--muted);border-radius:12px;padding:8px 5px;font-size:11px;max-width:85px}
+#chatScreen{--chat-tint:var(--bg);--bubble-tint:#dceaff}#chatScreen .messages{background:var(--chat-tint)}#chatScreen .message.mine{background:var(--bubble-tint);border-color:transparent}
+#typingIndicator{font-size:11px;color:var(--blue);font-weight:650;min-height:0}#typingIndicator:empty{display:none}
+
 
 
 
@@ -480,11 +501,14 @@ button{cursor:pointer}
 
   <!-- ЧАТЫ -->
   <main id="chatsPage" class="content">
-    <div class="section-heading">Мои чаты</div>
+    <div class="stories-wrap"><div class="stories-head"><div><div class="stories-title">Истории</div><div class="stories-hint">Моменты друзей на 24 часа</div></div><button class="section-actions" style="margin:0" onclick="createStory()">＋ Добавить</button></div><div id="storiesRow" class="stories-row"><span class="status">Загружаем истории…</span></div></div><div class="section-heading" style="margin-top:18px">Мои чаты</div>
     <div id="chatList">
       <div class="empty">Загружаем чаты...</div>
     </div>
   </main>
+
+  <!-- ИЗБРАННОЕ -->
+  <main id="favoritesPage" class="content hidden"><div class="section-heading">⭐ Избранное</div><p class="status">Сохранённые сообщения и важные моменты.</p><div id="favoritesList"></div></main>
 
   <!-- КОНТАКТЫ -->
   <main id="contactsPage" class="content hidden">
@@ -568,6 +592,7 @@ button{cursor:pointer}
       <span class="nav-icon">▤</span>
       <span>Чаты</span>
     </button>
+    <button id="navFavorites" class="nav-btn" onclick="showTab('favorites')"><span class="nav-icon">★</span><span>Избранное</span></button>
     <button id="navContacts" class="nav-btn" onclick="showTab('contacts')">
       <span class="nav-icon">⌕</span>
       <span>Поиск</span>
@@ -594,6 +619,8 @@ button{cursor:pointer}
   </div>
 </div>
 
+<div id="storyViewer" class="story-viewer hidden" onclick="if(event.target===this)closeStoryViewer()"><div class="story-viewer-inner"><div id="storyViewerTop" class="story-viewer-top"></div><button class="story-viewer-close" onclick="closeStoryViewer()" aria-label="Закрыть историю">×</button><div id="storyViewerMedia"></div><div id="storyViewerCaption" class="story-viewer-caption"></div></div></div>
+
 <!-- ОТКРЫТЫЙ ЧАТ -->
 <section id="chatScreen" class="chat-screen hidden">
   <header class="chat-header">
@@ -602,7 +629,7 @@ button{cursor:pointer}
          src="https://placehold.co/100x100?text=E">
     <div class="chat-header-info">
       <div id="chatTitle" class="chat-header-name">Чат</div>
-      <div id="chatSubtitle" class="chat-header-status">ECHO</div>
+      <div id="chatSubtitle" class="chat-header-status">ECHO</div><div id="typingIndicator"></div>
     </div>
     <div id="callActions" class="call-actions hidden">
       <button class="call-action" onclick="startCall('audio')" aria-label="Позвонить" title="Аудиозвонок">☎</button>
@@ -614,8 +641,8 @@ button{cursor:pointer}
   <div id="messages" class="messages"></div>
 
   <div class="message-compose">
-    <input id="messageInput" placeholder="Сообщение..."
-           onkeydown="if(event.key==='Enter')sendMessage()">
+    <select id="messageExpiry" class="message-expiry" title="Время жизни сообщения" aria-label="Время жизни сообщения"><option value="0">∞</option><option value="60">1 мин</option><option value="3600">1 час</option><option value="86400">24 ч</option></select>
+    <input id="messageInput" placeholder="Сообщение..." oninput="broadcastTyping()" onkeydown="if(event.key==='Enter')sendMessage()">
     <button id="voiceCancelButton" class="voice-cancel-btn hidden" onclick="cancelVoiceRecording()" aria-label="Отменить запись" title="Отменить запись">✕</button>
     <button id="voiceButton" class="voice-btn" onclick="toggleVoiceRecording()" aria-label="Записать голосовое сообщение" title="Записать голосовое сообщение">🎙</button>
     <button id="sendButton" class="send-btn" onclick="sendMessage()">➤</button>
@@ -662,6 +689,9 @@ let currentUser = null;
 let currentUsername = "";
 let currentConversation = null;
 let currentChatChannel = null;
+let currentReactionChannel = null;
+let typingBroadcastAt=0;
+let typingStopTimer=null;
 let currentChatPerson = null;
 let currentChatInfo = null;
 let currentChatRole = "member";
@@ -996,12 +1026,15 @@ let settingsReturnTab = "chats";
 function showTab(tab){
   document.getElementById("chatsPage").classList.toggle("hidden",tab!=="chats");
   document.getElementById("contactsPage").classList.toggle("hidden",tab!=="contacts");
+  document.getElementById("favoritesPage").classList.toggle("hidden",tab!=="favorites");
   document.getElementById("settingsPage").classList.add("hidden");
 
   document.getElementById("bottomNav").classList.remove("hidden");
 
   document.getElementById("navChats").classList.toggle("active",tab==="chats");
   document.getElementById("navContacts").classList.toggle("active",tab==="contacts");
+  document.getElementById("navFavorites").classList.toggle("active",tab==="favorites");
+  if(tab==="favorites")loadFavorites();
 
   document.getElementById("searchPanel").classList.toggle("hidden",tab!=="contacts");
   if(tab==="contacts") document.getElementById("searchInput").focus();
@@ -1025,6 +1058,7 @@ function openSettings(){
   settingsReturnTab = document.getElementById("contactsPage").classList.contains("hidden") ? "chats" : "contacts";
   document.getElementById("chatsPage").classList.add("hidden");
   document.getElementById("contactsPage").classList.add("hidden");
+  document.getElementById("favoritesPage").classList.add("hidden");
   document.getElementById("searchPanel").classList.add("hidden");
   document.getElementById("settingsPage").classList.remove("hidden");
   document.getElementById("bottomNav").classList.add("hidden");
@@ -1241,6 +1275,7 @@ async function openChat(conversationId,person,conversation=null){
   document.getElementById("callActions").classList.toggle("hidden",currentChatInfo.kind!=="direct");
 
   await loadMessages();
+  applyChatAppearance();
   if(currentChatInfo.kind==="direct")applyLocalChatState();
   else {const notice=document.getElementById("localChatNotice");if(notice)notice.remove();}
 
@@ -1249,8 +1284,11 @@ async function openChat(conversationId,person,conversation=null){
     currentChatChannel = null;
   }
 
+  if(currentReactionChannel){await db.removeChannel(currentReactionChannel);currentReactionChannel=null;}
+  currentReactionChannel=db.channel("echo-reactions-"+conversationId).on("postgres_changes",{event:"*",schema:"public",table:"message_reactions",filter:"conversation_id=eq."+conversationId},payload=>{const target=payload.new?.message_id||payload.old?.message_id;const box=target?document.querySelector("[data-reactions-for=\""+target+"\"]"):null;if(target&&box)loadMessageReactions(target,box);}).subscribe();
   currentChatChannel = db
     .channel("echo-chat-"+conversationId)
+    .on("broadcast",{event:"typing"},({payload})=>{if(payload?.user_id===currentUser.id)return;const indicator=document.getElementById("typingIndicator");if(indicator){indicator.textContent=(payload?.username||"Собеседник")+" печатает…";clearTimeout(window.echoTypingClear);window.echoTypingClear=setTimeout(()=>{if(indicator)indicator.textContent="";},2400);}})
     .on("postgres_changes",{
       event:"*",
       schema:"public",
@@ -1288,7 +1326,7 @@ async function loadMessages(){
     return;
   }
 
-  visibleData.forEach(message=>addMessage(message,false));
+  visibleData.filter(message=>!message.expires_at || new Date(message.expires_at).getTime()>Date.now()).forEach(message=>addMessage(message,false));
   box.scrollTop = box.scrollHeight;
 }
 
@@ -1363,6 +1401,9 @@ function addMessage(message,scroll=true){
   time.textContent = formatTime(message.created_at);
 
   item.append(content,time);
+  const reactions=document.createElement("div");reactions.className="message-reactions";reactions.dataset.reactionsFor=message.id;item.appendChild(reactions);loadMessageReactions(message.id,reactions);
+  const tools=document.createElement("div");tools.className="message-tools";const react=document.createElement("button");react.textContent="☺ Реакция";react.onclick=()=>chooseReaction(message.id);tools.appendChild(react);
+  const favorite=document.createElement("button");favorite.textContent="☆ В избранное";favorite.onclick=()=>saveFavorite(message);tools.appendChild(favorite);item.appendChild(tools);
   if(message.sender_id===currentUser.id && !message.deleted_at){
     const actions=document.createElement("div"); actions.className="message-actions";
     if(!voiceMessage){const edit=document.createElement("button"); edit.textContent="Изменить"; edit.onclick=()=>editMessage(message);actions.append(edit);}
@@ -1583,6 +1624,7 @@ function saveLocalChatSetting(key,value){localStorage.setItem("echo-local-"+key,
 function openDirectChatMenu(){
   const blocked=!!localChatSetting("blocked")[currentChatPerson.id];
   const items=[
+    {icon:"🎨",label:"Оформление чата",sub:"Цвет пузырьков и фон переписки",action:"appearance"},
     {icon:"⌕",label:"Поиск по переписке",sub:"Найти сообщение в этом чате",action:"search"},
     {separator:true},
     {icon:blocked?"✓":"⊘",label:blocked?"Разблокировать у себя":"Заблокировать у себя",sub:blocked?"Снова показывать сообщения и разрешить отправку":"Только на этом устройстве — собеседник не получит уведомление",action:"toggle-local-block",danger:!blocked},
@@ -1592,6 +1634,7 @@ function openDirectChatMenu(){
 }
 function runDirectChatAction(action){
   closeActionSheet();
+  if(action==="appearance"){customizeChatAppearance();return;}
   if(action==="search"){
     const term=prompt("Что найти в переписке?");if(!term)return;
     const nodes=[...document.querySelectorAll("#messages .message")];
@@ -1643,7 +1686,8 @@ async function sendMessage(){
     .insert({
       conversation_id:currentConversation,
       sender_id:currentUser.id,
-      content:content
+      content:content,
+      expires_at:(Number(document.getElementById("messageExpiry").value)>0?new Date(Date.now()+Number(document.getElementById("messageExpiry").value)*1000).toISOString():null)
     });
 
   input.disabled = false;
@@ -1654,6 +1698,7 @@ async function sendMessage(){
   }
 
   input.value = "";
+  document.getElementById("messageExpiry").value="0";
   status.textContent = "";
   input.focus();
 }
@@ -1780,6 +1825,7 @@ async function closeChat(){
   document.getElementById("app").classList.remove("hidden");
 
   await loadChats();
+  await loadStories();
 }
 
 // ЗВОНКИ ECHO: WebRTC + приватная сигнализация Supabase Realtime
@@ -2135,6 +2181,7 @@ if(localStorage.getItem("echo-theme")==="dark"){
 // ВЫХОД
 async function signOut(){
   if(activeCall)finishCallUI("");
+  if(currentReactionChannel){await db.removeChannel(currentReactionChannel);currentReactionChannel=null;}
   if(voiceRecorder?.state==="recording")cancelVoiceRecording();
   for(const channel of callChannels.values())await db.removeChannel(channel);
   callChannels.clear();
