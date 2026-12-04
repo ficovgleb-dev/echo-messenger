@@ -337,15 +337,26 @@ button{cursor:pointer}
 .call-action:active{transform:scale(.94);background:#dce8ff}
 .call-action.video{background:#e8f5ee;color:#15945d}
 @media(max-width:390px){.chat-header{gap:7px;padding:0 9px}.call-actions{gap:4px}.call-action{width:36px;height:36px}.chat-header-name{font-size:14px}}
-.call-overlay{position:fixed;inset:0;z-index:100;background:#101827eF;display:flex;align-items:center;justify-content:center;padding:18px}
-.call-panel{width:min(100%,440px);background:var(--panel);color:var(--text);border-radius:22px;padding:20px;text-align:center;box-shadow:0 20px 70px #0005}
-.call-panel h3{margin:8px 0}.call-panel p{color:var(--muted);margin:6px 0 16px}
-.call-videos{display:grid;gap:8px;margin:12px 0}
-.call-videos video{width:100%;max-height:300px;object-fit:cover;background:#111;border-radius:14px}
-.call-controls{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:14px}
-.call-controls button{border:0;border-radius:14px;padding:12px 16px;font-weight:700;background:var(--soft);color:var(--text)}
-.call-controls .call-end{background:#dc3545;color:white}
-.call-controls .call-accept{background:#16a36a;color:white}
+.call-overlay{position:fixed;inset:0;z-index:1000;background:#080d18;display:flex;align-items:stretch;justify-content:center;padding:0;overflow:hidden}
+.call-panel{position:relative;width:100%;height:100%;max-width:560px;min-height:100dvh;background:radial-gradient(ellipse at 50% 30%,#24334b 0%,#111b2b 48%,#080d18 100%);color:#fff;padding:0;text-align:center;display:flex;flex-direction:column;overflow:hidden}
+.call-topbar{position:absolute;z-index:4;top:0;left:0;right:0;padding:calc(22px + env(safe-area-inset-top)) 22px 18px;background:linear-gradient(#050912b8,transparent);text-align:left}
+.call-panel h3{font-size:20px;margin:0 0 5px;font-weight:750}.call-panel p{color:#d5deeb;margin:0;font-size:14px}
+.call-stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#101725}
+.call-videos{position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(145deg,#17263b,#080d18)}
+.call-videos #remoteCallVideo{width:100%;height:100%;max-height:none;object-fit:cover;border-radius:0;background:#101725}
+.call-videos #localCallVideo{position:absolute;right:16px;top:calc(104px + env(safe-area-inset-top));width:clamp(104px,29vw,140px);height:clamp(150px,40vw,198px);object-fit:cover;border:2px solid #ffffffc9;border-radius:18px;box-shadow:0 8px 28px #0008;background:#263348;z-index:3}
+.call-audio-avatar{width:154px;height:154px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#5678b5,#263d65);font-size:58px;box-shadow:0 18px 55px #0006}
+.call-audio-mode .call-videos{background:radial-gradient(ellipse at 50% 40%,#293c59,#101827 70%)}
+.call-controls{position:relative;z-index:5;display:flex;justify-content:center;align-items:center;gap:clamp(12px,4vw,25px);margin:0;padding:22px 16px calc(28px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#080d18 22%)}
+.call-control{width:62px;height:62px;border:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#ffffff20;color:white;font-size:23px;backdrop-filter:blur(12px);box-shadow:0 4px 16px #0002}
+.call-control small{font-size:9px;font-weight:650;white-space:nowrap}
+.call-control.active{background:#f3f6fc;color:#182337}
+.call-controls .call-end{width:68px;height:68px;background:#f04452;color:white;font-size:27px;transform:rotate(135deg)}
+.call-controls .call-accept{width:68px;height:68px;background:#19b76b;color:white;font-size:26px}
+.call-volume{position:absolute;z-index:6;right:18px;bottom:calc(112px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;color:#fff;background:#101827aa;border-radius:20px;padding:8px 12px;backdrop-filter:blur(10px)}
+.call-volume input{width:86px;accent-color:#fff}
+.call-incoming-controls{background:linear-gradient(transparent,#080d18 22%)}
+@media(min-width:700px){.call-panel{max-width:480px;min-height:0;height:min(92dvh,900px);border-radius:28px;align-self:center;box-shadow:0 25px 90px #0009}.call-overlay{align-items:center;padding:24px}.call-videos #remoteCallVideo{object-fit:contain}.call-videos #localCallVideo{right:18px;top:100px}}
 .messages{
   flex:1;
   overflow-y:auto;
@@ -614,22 +625,28 @@ button{cursor:pointer}
 </section>
 
 <div id="callOverlay" class="call-overlay hidden">
-  <div class="call-panel">
-    <h3 id="callTitle">Звонок ECHO</h3>
-    <p id="callStatus">Подключение...</p>
-    <div class="call-videos">
-      <video id="remoteCallVideo" class="hidden" autoplay playsinline></video>
-      <video id="localCallVideo" class="hidden" autoplay playsinline muted></video>
+  <div id="callPanel" class="call-panel call-audio-mode">
+    <div class="call-topbar">
+      <h3 id="callTitle">Звонок ECHO</h3>
+      <p id="callStatus">Подключение...</p>
+    </div>
+    <div class="call-stage">
+      <div id="callAudioAvatar" class="call-audio-avatar">E</div>
+      <div class="call-videos">
+        <video id="remoteCallVideo" class="hidden" autoplay playsinline></video>
+        <video id="localCallVideo" class="hidden" autoplay playsinline muted></video>
+      </div>
     </div>
     <audio id="remoteCallAudio" autoplay></audio>
-    <div id="incomingCallControls" class="call-controls hidden">
-      <button class="call-accept" onclick="acceptCall()">Ответить</button>
-      <button class="call-end" onclick="declineCall()">Отклонить</button>
+    <div id="callVolumeControl" class="call-volume"><span>🔊</span><input id="callVolume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Громкость звонка"></div>
+    <div id="incomingCallControls" class="call-controls call-incoming-controls hidden">
+      <button class="call-control call-accept" onclick="acceptCall()" aria-label="Ответить">✓<small>Ответить</small></button>
+      <button class="call-control call-end" onclick="declineCall()" aria-label="Отклонить">☎<small>Отклонить</small></button>
     </div>
     <div id="activeCallControls" class="call-controls hidden">
-      <button id="muteCallButton" onclick="toggleCallMute()">Выключить микрофон</button>
-      <button id="cameraCallButton" onclick="toggleCallCamera()">Выключить камеру</button>
-      <button class="call-end" onclick="endCall()">Завершить</button>
+      <button id="muteCallButton" class="call-control" onclick="toggleCallMute()" aria-label="Микрофон">🎙<small>Микрофон</small></button>
+      <button id="cameraCallButton" class="call-control" onclick="toggleCallCamera()" aria-label="Камера">▣<small>Камера</small></button>
+      <button class="call-control call-end" onclick="endCall()" aria-label="Завершить звонок">☎</button>
     </div>
   </div>
 </div>
@@ -1768,6 +1785,15 @@ function showCallOverlay(title,status){
   document.getElementById("callTitle").textContent=title;
   document.getElementById("callStatus").textContent=status;
   document.getElementById("callOverlay").classList.remove("hidden");
+  updateCallLayout();
+}
+function updateCallLayout(){
+  const video=activeCall?.kind==="video";
+  document.getElementById("callPanel").classList.toggle("call-audio-mode",!video);
+  document.getElementById("callAudioAvatar").classList.toggle("hidden",video);
+  document.getElementById("callVolumeControl").classList.toggle("hidden",!video);
+  document.getElementById("cameraCallButton").classList.toggle("hidden",!video);
+  document.getElementById("callTitle").textContent=(video?"Видеозвонок":"Аудиозвонок")+" · "+callPeerName();
 }
 function setCallControls(incoming){
   document.getElementById("incomingCallControls").classList.toggle("hidden",!incoming);
@@ -1854,6 +1880,7 @@ async function acceptCall(){
     activeCall.peer=createCallPeer();
     attachLocalCallStream();
     setCallControls(false);
+    updateCallLayout();
     document.getElementById("callStatus").textContent="Подключаемся…";
     await sendCallSignal("accepted");
   }catch(error){console.error(error);finishCallUI("Нет доступа к микрофону или камере.");}
@@ -1875,7 +1902,7 @@ function createCallPeer(){
     const audio=document.getElementById("remoteCallAudio");
     if(activeCall.kind==="video"){video.srcObject=stream;video.classList.remove("hidden");audio.srcObject=null;}
     else{audio.srcObject=stream;video.srcObject=null;video.classList.add("hidden");}
-    const playback=activeCall.kind==="video"?video:audio;if(playback)playback.play?.().catch(()=>{});
+    const playback=activeCall.kind==="video"?video:audio;if(playback){playback.volume=Number(document.getElementById("callVolume").value||1);playback.play?.().catch(()=>{});}
     document.getElementById("callStatus").textContent="На связи";
   };
   peer.onconnectionstatechange=()=>{
@@ -1888,16 +1915,19 @@ function attachLocalCallStream(){
   const local=document.getElementById("localCallVideo");
   local.srcObject=activeCall?.kind==="video"?activeCall.stream:null;
   local.classList.toggle("hidden",activeCall?.kind!=="video");
+  updateCallLayout();
 }
 function toggleCallMute(){
   if(!activeCall?.stream)return;
   callMuted=!callMuted;activeCall.stream.getAudioTracks().forEach(track=>track.enabled=!callMuted);
-  document.getElementById("muteCallButton").textContent=callMuted?"Включить микрофон":"Выключить микрофон";
+  document.getElementById("muteCallButton").innerHTML=callMuted?"🔇<small>Включить</small>":"🎙<small>Микрофон</small>";
+  document.getElementById("muteCallButton").classList.toggle("active",callMuted);
 }
 function toggleCallCamera(){
   if(!activeCall?.stream || activeCall.kind!=="video")return;
   callCameraOff=!callCameraOff;activeCall.stream.getVideoTracks().forEach(track=>track.enabled=!callCameraOff);
-  document.getElementById("cameraCallButton").textContent=callCameraOff?"Включить камеру":"Выключить камеру";
+  document.getElementById("cameraCallButton").innerHTML=callCameraOff?"🚫<small>Включить</small>":"▣<small>Камера</small>";
+  document.getElementById("cameraCallButton").classList.toggle("active",callCameraOff);
 }
 async function declineCall(){
   if(activeCall)try{await sendCallSignal("declined");}catch(e){console.warn(e);}
@@ -1914,13 +1944,21 @@ function finishCallUI(message){
   const remoteVideo=document.getElementById("remoteCallVideo"),localVideo=document.getElementById("localCallVideo"),remoteAudio=document.getElementById("remoteCallAudio");
   remoteVideo.srcObject=null;localVideo.srcObject=null;remoteAudio.srcObject=null;
   remoteVideo.classList.add("hidden");localVideo.classList.add("hidden");
-  document.getElementById("muteCallButton").textContent="Выключить микрофон";
-  document.getElementById("cameraCallButton").textContent="Выключить камеру";
+  document.getElementById("muteCallButton").innerHTML="🎙<small>Микрофон</small>";
+  document.getElementById("cameraCallButton").innerHTML="▣<small>Камера</small>";
+  document.getElementById("muteCallButton").classList.remove("active");
+  document.getElementById("cameraCallButton").classList.remove("active");
   setCallControls(false);document.getElementById("callTitle").textContent="Звонок ECHO";
   document.getElementById("callStatus").textContent=message;
   if(message) setTimeout(()=>document.getElementById("callOverlay").classList.add("hidden"),1400);
   else document.getElementById("callOverlay").classList.add("hidden");
 }
+
+document.getElementById("callVolume").addEventListener("input",event=>{
+  const volume=Number(event.target.value);
+  document.getElementById("remoteCallAudio").volume=volume;
+  document.getElementById("remoteCallVideo").volume=volume;
+});
 
 // СОХРАНЕНИЕ ПРОФИЛЯ
 async function saveProfile(){
