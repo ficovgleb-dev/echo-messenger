@@ -1121,7 +1121,7 @@ async function editMessage(message){
 
 async function deleteMessage(message){
   if(!confirm("Удалить это сообщение?")) return;
-  const {error}=await db.from("messages").update({content:"",deleted_at:new Date().toISOString()})
+  const {error}=await db.from("messages").update({content:"[Сообщение удалено]",deleted_at:new Date().toISOString()})
     .eq("id",message.id).eq("sender_id",currentUser.id);
   if(error) alert("Не удалось удалить сообщение: "+error.message);
 }
@@ -1248,7 +1248,7 @@ async function closeChat(){
   currentChatPerson = null;
   currentChatInfo = null;
 
-  document.getElementById("chatScreen".classList.add("hidden");
+  document.getElementById("chatScreen").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
 
   await loadChats();
