@@ -1791,7 +1791,7 @@ function updateCallLayout(){
   const video=activeCall?.kind==="video";
   document.getElementById("callPanel").classList.toggle("call-audio-mode",!video);
   document.getElementById("callAudioAvatar").classList.toggle("hidden",video);
-  document.getElementById("callVolumeControl").classList.toggle("hidden",!video);
+  document.getElementById("callVolumeControl").classList.remove("hidden");
   document.getElementById("cameraCallButton").classList.toggle("hidden",!video);
   document.getElementById("callTitle").textContent=(video?"Видеозвонок":"Аудиозвонок")+" · "+callPeerName();
 }
