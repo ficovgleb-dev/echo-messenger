@@ -519,7 +519,7 @@ button{cursor:pointer}
   <div class="message-compose">
     <input id="messageInput" placeholder="Сообщение..."
            onkeydown="if(event.key==='Enter')sendMessage()">
-    <button class="send-btn" onclick="sendMessage()">➤</button>
+    <button id="sendButton" class="send-btn" onclick="sendMessage()">➤</button>
   </div>
   <p id="messageStatus" class="status" style="padding:0 14px"></p>
 </section>
@@ -537,6 +537,7 @@ let currentConversation = null;
 let currentChatChannel = null;
 let currentChatPerson = null;
 let currentChatInfo = null;
+let currentChatRole = "member";
 let searchTimer = null;
 
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
@@ -1011,6 +1012,14 @@ async function openChat(conversationId,person,conversation=null){
   currentConversation = conversationId;
   currentChatPerson = person;
   currentChatInfo = conversation || {kind:person.kind || "direct",title:person.username};
+  const {data:membership}=await db.from("conversation_members").select("role")
+    .eq("conversation_id",conversationId).eq("user_id",currentUser.id).maybeSingle();
+  currentChatRole=membership?.role || "member";
+  const channelReadOnly=currentChatInfo.kind==="channel" && !["owner","admin"].includes(currentChatRole);
+  document.getElementById("messageInput").disabled=channelReadOnly;
+  document.getElementById("messageInput").placeholder=channelReadOnly?"Публиковать могут только администраторы":"Сообщение...";
+  document.getElementById("sendButton").disabled=channelReadOnly;
+  document.getElementById("sendButton").style.opacity=channelReadOnly?".45":"1";
 
   document.getElementById("app").classList.add("hidden");
   document.getElementById("chatScreen").classList.remove("hidden");
@@ -1247,6 +1256,11 @@ async function closeChat(){
   currentConversation = null;
   currentChatPerson = null;
   currentChatInfo = null;
+  currentChatRole = "member";
+  document.getElementById("messageInput").disabled=false;
+  document.getElementById("messageInput").placeholder="Сообщение...";
+  document.getElementById("sendButton").disabled=false;
+  document.getElementById("sendButton").style.opacity="1";
 
   document.getElementById("chatScreen").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
