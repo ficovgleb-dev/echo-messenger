@@ -405,7 +405,7 @@ button{cursor:pointer}
 .voice-btn.recording{background:#ffeded;color:#d93445;animation:voicePulse 1.2s infinite}
 .voice-cancel-btn{background:#fff0f0;color:#d93445;font-size:17px}
 @keyframes voicePulse{50%{box-shadow:0 0 0 7px #e0525220}}
-.message-body audio{display:block;width:min(260px,65vw);height:40px;margin:2px 0}
+.message-body audio{display:block;width:min(260px,65vw);height:40px;margin:2px 0}.voice-loading{display:block;color:var(--muted);font-size:12px;padding:5px 2px}
 .voice-recording-status{padding:0 14px 8px;color:#d93445;font-size:12px;font-weight:700}
 .message-compose input{
   flex:1;
@@ -1297,11 +1297,35 @@ function isVoiceMessage(content){return typeof content==="string" && content.sta
 async function renderVoiceMessage(container,content){
   const path=content.slice(13,-2);
   const player=document.createElement("audio");
-  player.controls=true;player.preload="metadata";player.setAttribute("aria-label","Голосовое сообщение");
-  container.appendChild(player);
-  const {data,error}=await db.storage.from("voice-messages").createSignedUrl(path,3600);
-  if(error || !data?.signedUrl){container.textContent="Голосовое сообщение недоступно";return;}
-  player.src=data.signedUrl;
+  player.controls=true;player.controlsList="nodownload";player.preload="auto";player.playsInline=true;
+  player.setAttribute("aria-label","Голосовое сообщение");
+  const loading=document.createElement("span");
+  loading.className="voice-loading";
+  loading.textContent="Загружаем голосовое…";
+  container.append(loading,player);
+  let refreshed=false;
+  const loadAudio=async()=>{
+    loading.textContent="Загружаем голосовое…";
+    player.controls=false;
+    const {data,error}=await db.storage.from("voice-messages").createSignedUrl(path,3600);
+    if(error || !data?.signedUrl)throw error||new Error("Не удалось получить аудио");
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+    player.src=data.signedUrl;
+    player.load();
+  };
+  player.addEventListener("canplay",()=>{
+    loading.remove();
+    player.controls=true;
+  },{once:true});
+  player.addEventListener("error",async()=>{
+    if(refreshed)return;
+    refreshed=true;
+    try{await loadAudio();}catch(error){loading.textContent="Не удалось загрузить голосовое. Открой чат ещё раз.";}
+  });
+  try{await loadAudio();}
+  catch(error){console.warn("Voice playback load error:",error);loading.textContent="Голосовое сообщение недоступно";}
 }
 function addMessage(message,scroll=true){
   const box = document.getElementById("messages");
@@ -1696,15 +1720,30 @@ function cancelVoiceRecording(){
 async function uploadVoiceMessage(blob){
   const status=document.getElementById("messageStatus");
   const conversationId=currentConversation;
-  if(!conversationId || !currentUser)return;
+  const senderId=currentUser?.id;
+  if(!conversationId || !senderId)return;
   status.textContent="Отправляем голосовое сообщение…";
   const extension=blob.type.includes("mp4")?"m4a":blob.type.includes("ogg")?"ogg":"webm";
-  const path=conversationId+"/"+currentUser.id+"/"+crypto.randomUUID()+"."+extension;
-  const {error:uploadError}=await db.storage.from("voice-messages").upload(path,blob,{contentType:blob.type||"audio/webm",upsert:false});
-  if(uploadError){status.textContent="Не удалось загрузить аудио: "+uploadError.message;return;}
+  const path=conversationId+"/"+senderId+"/"+crypto.randomUUID()+"."+extension;
+  let uploadError=null;
+  for(let attempt=1;attempt<=3;attempt++){
+    const result=await db.storage.from("voice-messages").upload(path,blob,{
+      contentType:blob.type||"audio/webm",upsert:true
+    });
+    uploadError=result.error;
+    if(!uploadError)break;
+    if(attempt<3){
+      status.textContent="Соединение прервалось. Повторяем отправку ("+attempt+"/2)…";
+      await new Promise(resolve=>setTimeout(resolve,700*attempt));
+    }
+  }
+  if(uploadError){
+    status.textContent="Не удалось отправить голосовое: "+uploadError.message;
+    return;
+  }
   const {error}=await db.from("messages").insert({
     conversation_id:conversationId,
-    sender_id:currentUser.id,
+    sender_id:senderId,
     content:"[[echo-voice:"+path+"]]"
   });
   if(error){
