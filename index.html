@@ -51,6 +51,11 @@ body.dark.theme-rose{--soft:#4b2938}
 .theme-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
 .theme-option{padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);display:flex;align-items:center;gap:9px;font-weight:700}
 .theme-dot{width:22px;height:22px;border-radius:50%;background:var(--theme-dot)}
+.sticker-toggle{border:0;border-radius:13px;width:40px;height:40px;flex-shrink:0;background:var(--soft);color:var(--blue);font-size:23px}
+.sticker-picker{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;padding:12px;background:var(--panel);border-top:1px solid var(--border);max-height:210px;overflow:auto}
+.sticker-option{border:1px solid var(--border);border-radius:13px;background:var(--bg);padding:8px 3px;min-height:58px;font-size:30px}
+.sticker-message{font-size:64px;line-height:1.15;padding:6px 12px;text-align:center;filter:drop-shadow(0 3px 4px #0002)}
+.sticker-pack-label{grid-column:1/-1;color:var(--muted);font-size:11px;font-weight:800;padding:3px 2px}
 
 body{
   margin:0;
@@ -603,6 +608,8 @@ button{cursor:pointer}
     <div class="settings-card">
       <strong>Оформление</strong>
       <p class="status">Выбери внешний вид ECHO.</p>
+      <button class="secondary" onclick="manageCloseFriends()">💚 Близкие друзья</button>
+      <p class="status">Управляй списком близких друзей. Истории можно публиковать только для этого списка.</p>
       <button class="secondary" onclick="toggleTheme()">🌙 Сменить светлую / тёмную тему</button>
       <strong style="display:block;margin-top:18px">Цветовая тема ECHO</strong>
       <p class="status">Выбери фирменный цвет приложения.</p>
@@ -676,11 +683,13 @@ button{cursor:pointer}
 
   <div class="message-compose">
     <select id="messageExpiry" class="message-expiry" title="Время жизни сообщения" aria-label="Время жизни сообщения"><option value="0">∞</option><option value="60">1 мин</option><option value="3600">1 час</option><option value="86400">24 ч</option></select>
+    <button class="sticker-toggle" onclick="toggleStickerPicker()" aria-label="Открыть стикеры" title="Стикеры">☺</button>
     <input id="messageInput" placeholder="Сообщение..." oninput="broadcastTyping()" onkeydown="if(event.key==='Enter')sendMessage()">
     <button id="voiceCancelButton" class="voice-cancel-btn hidden" onclick="cancelVoiceRecording()" aria-label="Отменить запись" title="Отменить запись">✕</button>
     <button id="voiceButton" class="voice-btn" onclick="toggleVoiceRecording()" aria-label="Записать голосовое сообщение" title="Записать голосовое сообщение">🎙</button>
     <button id="sendButton" class="send-btn" onclick="sendMessage()">➤</button>
   </div>
+  <div id="stickerPicker" class="sticker-picker hidden" aria-label="Стикеры"></div>
   <p id="voiceRecordingStatus" class="voice-recording-status hidden" aria-live="polite"></p>
   <p id="messageStatus" class="status" style="padding:0 14px"></p>
 </section>
@@ -1439,7 +1448,9 @@ function addMessage(message,scroll=true){
   const content = document.createElement("div");
   content.className="message-body";
   const voiceMessage=!message.deleted_at && isVoiceMessage(message.content);
+  const stickerMessage=!message.deleted_at && isStickerMessage(message.content);
   if(voiceMessage)renderVoiceMessage(content,message.content);
+  else if(stickerMessage){const sticker=document.createElement("div");sticker.className="sticker-message";sticker.textContent=stickerValue(message.content);content.appendChild(sticker);}
   else content.textContent = message.deleted_at ? "Сообщение удалено" : message.content;
   if(message.deleted_at) item.classList.add("deleted");
 
@@ -1462,7 +1473,7 @@ function addMessage(message,scroll=true){
   const favorite=document.createElement("button");favorite.textContent="☆ В избранное";favorite.onclick=()=>saveFavorite(message);tools.appendChild(favorite);item.appendChild(tools);
   if(message.sender_id===currentUser.id && !message.deleted_at){
     const actions=document.createElement("div"); actions.className="message-actions";
-    if(!voiceMessage){const edit=document.createElement("button"); edit.textContent="Изменить"; edit.onclick=()=>editMessage(message);actions.append(edit);}
+    if(!voiceMessage&&!stickerMessage){const edit=document.createElement("button"); edit.textContent="Изменить"; edit.onclick=()=>editMessage(message);actions.append(edit);}
     const remove=document.createElement("button"); remove.textContent="Удалить"; remove.onclick=()=>deleteMessage(message);
     actions.append(remove); item.appendChild(actions);
   }
@@ -1841,17 +1852,40 @@ async function loadStories(){
     button.append(ring,name);button.onclick=()=>viewStoryGroup(stories,profile);row.appendChild(button);
   }
 }
+const echoStickerSet=["😂","🥰","😍","😘","🤗","😎","🥳","😭","😡","🤔","😴","🙈","❤️","💖","💔","🔥","👍","👎","👏","🙏","🎉","✨","💯","🐱","🐶","🦊","🐼","🐸","🦄","🌈"];
+function isStickerMessage(content){return typeof content==="string"&&content.startsWith("[[echo-sticker:")&&content.endsWith("]]");}
+function stickerValue(content){return isStickerMessage(content)?content.slice(15,-2):"✨";}
+function toggleStickerPicker(){const panel=document.getElementById("stickerPicker");panel.classList.toggle("hidden");if(!panel.classList.contains("hidden")&&!panel.dataset.ready){panel.dataset.ready="1";const label=document.createElement("div");label.className="sticker-pack-label";label.textContent="СТИКЕРЫ ECHO";panel.appendChild(label);echoStickerSet.forEach(emoji=>{const b=document.createElement("button");b.type="button";b.className="sticker-option";b.textContent=emoji;b.title="Отправить "+emoji;b.onclick=()=>sendSticker(emoji);panel.appendChild(b);});}}
+async function sendSticker(emoji){if(!currentConversation||!echoStickerSet.includes(emoji))return;if(document.getElementById("messageInput").disabled)return;const {error}=await db.from("messages").insert({conversation_id:currentConversation,sender_id:currentUser.id,content:"[[echo-sticker:"+emoji+"]]",expires_at:null});if(error){alert("Не удалось отправить стикер: "+error.message);return;}document.getElementById("stickerPicker").classList.add("hidden");}
+async function manageCloseFriends(){
+  const {data:rows,error}=await db.from("echo_close_friends").select("friend_id").eq("user_id",currentUser.id);
+  if(error){alert("Не удалось загрузить список: "+error.message);return;}
+  const ids=(rows||[]).map(x=>x.friend_id);let names=[];
+  if(ids.length){const {data}=await db.from("profiles").select("id,username").in("id",ids);names=data||[];}
+  const list=names.map(x=>"@"+x.username).join(", ")||"Пока список пуст";
+  const action=(prompt("БЛИЗКИЕ ДРУЗЬЯ\n"+list+"\n\nНапиши «+username» чтобы добавить или «-username» чтобы удалить:", "")||"").trim();
+  if(!action)return;
+  const username=cleanUsername(action.slice(1));if(!username||!["+","-"].includes(action[0])){alert("Используй формат +username или -username.");return;}
+  const {data:profile,error:profileError}=await db.from("profiles").select("id,username").eq("username",username).maybeSingle();
+  if(profileError||!profile){alert("Пользователь не найден.");return;}
+  if(profile.id===currentUser.id){alert("Нельзя добавить самого себя.");return;}
+  if(action[0]==="+"){const {error:insertError}=await db.from("echo_close_friends").insert({user_id:currentUser.id,friend_id:profile.id});if(insertError){alert(insertError.message.includes("duplicate")?"Этот человек уже в близких друзьях.":"Добавить можно человека, с которым у тебя уже есть личный чат. "+insertError.message);return;}alert("@"+profile.username+" добавлен(а) в близкие друзья 💚");}
+  else{const {error:deleteError}=await db.from("echo_close_friends").delete().eq("user_id",currentUser.id).eq("friend_id",profile.id);if(deleteError)alert(deleteError.message);else alert("@"+profile.username+" удалён(а) из близких друзей.");}
+}
 async function createStory(){
   const file=await new Promise(resolve=>{const picker=document.createElement("input");picker.type="file";picker.accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm";picker.onchange=()=>resolve(picker.files?.[0]||null);picker.click();});
   if(!file)return;
   if(file.size>10*1024*1024){alert("История должна быть меньше 10 МБ.");return;}
   if(!(file.type.startsWith("image/")||file.type==="video/mp4"||file.type==="video/webm")){alert("Поддерживаются фото и видео MP4/WebM.");return;}
+  const audienceAnswer=(prompt("Кто увидит историю? Напиши «все» или «близкие».","все")||"все").trim().toLowerCase();
+  const audience=audienceAnswer.startsWith("б")?"close_friends":"everyone";
+  if(audience==="close_friends"){const {data:friends,error:friendsError}=await db.from("echo_close_friends").select("friend_id").eq("user_id",currentUser.id).limit(1);if(friendsError||!friends?.length){alert("Сначала добавь людей в список «Близкие друзья» в настройках.");return;}}
   const caption=(prompt("Подпись к истории (необязательно):")||"").trim();
   const ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
   const path=currentUser.id+"/"+crypto.randomUUID()+"."+ext;
   const {error:uploadError}=await db.storage.from("echo-stories").upload(path,file,{contentType:file.type,upsert:false});
   if(uploadError){alert("Не удалось загрузить историю: "+uploadError.message);return;}
-  const {error}=await db.from("echo_stories").insert({user_id:currentUser.id,media_path:path,caption,expires_at:new Date(Date.now()+86400000).toISOString()});
+  const {error}=await db.from("echo_stories").insert({user_id:currentUser.id,media_path:path,caption,audience,expires_at:new Date(Date.now()+86400000).toISOString()});
   if(error){await db.storage.from("echo-stories").remove([path]);alert("Не удалось опубликовать историю: "+error.message);return;}
   await loadStories();alert("История опубликована на 24 часа! ✨");
 }
