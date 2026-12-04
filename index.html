@@ -1753,6 +1753,7 @@ const callIceServers = [{urls:"stun:stun.l.google.com:19302"}];
 function callPeerName(){return activeCall?.remoteUsername ? "@"+activeCall.remoteUsername : (currentChatPerson?.username ? "@"+currentChatPerson.username : "Пользователь");}
 function setCallStatus(message){const el=document.getElementById("callStatus");if(el)el.textContent=message;}
 function startCallDuration(){
+  if(callStartedAt)return;
   if(callDurationTimer)clearInterval(callDurationTimer);
   if(callTimeoutTimer)clearTimeout(callTimeoutTimer);
   callStartedAt=Date.now();
@@ -1855,7 +1856,13 @@ async function handleCallSignal(signal){
   }
   if(!activeCall || signal.callId!==activeCall.callId || signal.conversationId!==activeCall.conversationId)return;
   try{
-    if(signal.type==="accepted" && activeCall.initiator){if(callTimeoutTimer)clearTimeout(callTimeoutTimer);await createCallOffer();return;}
+    if(signal.type==="accepted" && activeCall.initiator){
+      if(callTimeoutTimer)clearTimeout(callTimeoutTimer);
+      await createCallOffer();
+      const callId=activeCall.callId;
+      callTimeoutTimer=setTimeout(()=>{if(activeCall?.callId===callId && !callStartedAt){sendCallSignal("ended").catch(()=>{});finishCallUI("Не удалось соединиться");}},30000);
+      return;
+    }
     if(signal.type==="declined" || signal.type==="ended"){finishCallUI(signal.type==="declined"?"Звонок отклонён":"Звонок завершён");return;}
     if(signal.type==="offer" && !activeCall.initiator){
       await activeCall.peer.setRemoteDescription(new RTCSessionDescription(signal.data.description));
