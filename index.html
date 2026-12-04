@@ -720,6 +720,31 @@ textarea{white-space:pre-wrap;overflow-wrap:anywhere}
   .call-action{width:34px;height:34px}
   .message{max-width:92%}
 }
+
+/* ECHO smart navigation and shared media */
+.chat-search-wrap{display:flex;align-items:center;gap:10px;min-width:0;margin:0 0 12px;padding:0 13px;height:46px;border:1px solid var(--border);border-radius:16px;background:var(--panel);color:var(--muted)}
+.chat-search-wrap>span{font-size:21px;flex:0 0 auto}
+.chat-search-wrap input{flex:1;min-width:0;width:100%;height:100%;border:0!important;outline:0;background:transparent!important;box-shadow:none!important;color:var(--text);font-size:14px}
+.chat-search-wrap button{flex:0 0 auto;border:0;background:transparent;color:var(--muted);font-size:21px;padding:4px 6px}
+.chat-folders{gap:7px;scrollbar-width:none}
+.chat-folder{transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.chat-folder:active{transform:scale(.96)}
+.chat-search-inline{margin:8px 12px 0}
+.shared-media-overlay{position:fixed;inset:0;z-index:120;background:#08132688;backdrop-filter:blur(10px);display:flex;align-items:stretch;justify-content:center;padding:0}
+.shared-media-panel{width:100%;max-width:760px;height:100%;background:var(--panel);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.shared-media-header{display:flex;align-items:center;gap:13px;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;border-bottom:1px solid var(--border);min-height:76px}
+.shared-media-header>button{width:40px;height:40px;flex:0 0 auto;border:0;border-radius:13px;background:var(--soft);color:var(--blue);font-size:22px}
+.shared-media-header>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.shared-media-header strong{font-size:17px;overflow-wrap:anywhere}
+.shared-media-header small{font-size:12px;color:var(--muted)}
+.shared-media-list{padding:16px;overflow:auto;min-height:0;flex:1}
+.shared-media-card{display:flex;align-items:center;gap:12px;padding:13px;margin-bottom:10px;border:1px solid var(--border);border-radius:17px;background:var(--bg);min-width:0}
+.shared-media-icon{width:44px;height:44px;border-radius:14px;background:var(--soft);display:grid;place-items:center;flex:0 0 auto;font-size:21px}
+.shared-media-copy{min-width:0;flex:1}
+.shared-media-copy strong,.shared-media-copy a{display:block;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.shared-media-copy small{display:block;margin-top:4px;color:var(--muted);font-size:11px}
+.shared-media-copy a{color:var(--blue);text-decoration:none;font-size:13px}
+@media(min-width:700px){.shared-media-overlay{align-items:center;padding:24px}.shared-media-panel{height:min(820px,92dvh);border-radius:26px;box-shadow:0 24px 80px #0003}}
 </style>
 </head>
 
@@ -770,8 +795,10 @@ textarea{white-space:pre-wrap;overflow-wrap:anywhere}
   <!-- ЧАТЫ -->
   <main id="chatsPage" class="content">
     <div class="stories-wrap"><div class="stories-head"><div><div class="stories-title">Истории</div><div class="stories-hint">Моменты друзей на 24 часа</div></div><button class="section-actions" style="margin:0" onclick="createStory()">＋ Добавить</button></div><div id="storiesRow" class="stories-row"><span class="status">Загружаем истории…</span></div></div><div class="section-heading" style="margin-top:18px">Мои чаты</div>
-    <div class="chat-folders" aria-label="Папки чатов">
+    <div class="chat-search-wrap"><span aria-hidden="true">⌕</span><input id="chatListSearch" type="search" placeholder="Поиск по чатам и людям..." oninput="filterChatListSearch()" autocomplete="off"><button type="button" onclick="clearChatListSearch()" aria-label="Очистить поиск">×</button></div>
+    <div class="chat-folders" aria-label="Умные папки">
       <button class="chat-folder active" data-chat-folder="all" onclick="filterChats('all')">Все</button>
+      <button class="chat-folder" data-chat-folder="recent" onclick="filterChats('recent')">Недавние</button>
       <button class="chat-folder" data-chat-folder="direct" onclick="filterChats('direct')">Личные</button>
       <button class="chat-folder" data-chat-folder="group" onclick="filterChats('group')">Группы</button>
       <button class="chat-folder" data-chat-folder="channel" onclick="filterChats('channel')">Каналы</button>
@@ -924,8 +951,11 @@ textarea{white-space:pre-wrap;overflow-wrap:anywhere}
       <button class="call-action" onclick="startCall('audio')" aria-label="Позвонить" title="Аудиозвонок">☎</button>
       <button class="call-action video" onclick="startCall('video')" aria-label="Видеозвонок" title="Видеозвонок">▣</button>
     </div>
+    <button class="icon-btn" type="button" onclick="toggleChatSearch()" aria-label="Поиск в переписке" title="Поиск в переписке">⌕</button>
+    <button class="icon-btn" type="button" onclick="openSharedMedia()" aria-label="Общие материалы" title="Общие материалы">▧</button>
     <button class="icon-btn" onclick="manageConversation()" aria-label="Управление чатом">⋯</button>
   </header>
+  <div id="chatSearchBar" class="chat-search-wrap chat-search-inline hidden"><span aria-hidden="true">⌕</span><input id="chatMessageSearch" type="search" placeholder="Найти сообщение..." oninput="filterMessagesInChat()" autocomplete="off"><button type="button" onclick="toggleChatSearch(false)" aria-label="Закрыть поиск">×</button></div>
 
   <div id="pinnedBar" class="pinned-bar hidden" onclick="jumpToPinnedMessage()"><strong>📌 Закреплено</strong><span id="pinnedText"></span><button onclick="event.stopPropagation();openPinnedMessages()" aria-label="Все закреплённые">⋯</button></div>
   <div id="messages" class="messages"></div>
@@ -948,6 +978,13 @@ textarea{white-space:pre-wrap;overflow-wrap:anywhere}
   <p id="voiceRecordingStatus" class="voice-recording-status hidden" aria-live="polite"></p>
   <p id="messageStatus" class="status" style="padding:0 14px"></p>
 </section>
+
+<div id="sharedMediaOverlay" class="shared-media-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sharedMediaTitle">
+  <div class="shared-media-panel">
+    <div class="shared-media-header"><button type="button" onclick="closeSharedMedia()" aria-label="Назад">←</button><div><strong id="sharedMediaTitle">Материалы чата</strong><small>Ссылки и медиа из переписки</small></div><button type="button" onclick="closeSharedMedia()" aria-label="Закрыть">×</button></div>
+    <div id="sharedMediaList" class="shared-media-list"><div class="empty">Загружаем материалы…</div></div>
+  </div>
+</div>
 
 <div id="callOverlay" class="call-overlay hidden">
   <div id="callPanel" class="call-panel call-audio-mode">
@@ -1544,6 +1581,8 @@ async function loadChats(){
     name.textContent=conversation.kind==="direct"?"@"+person.username:
       (conversation.kind==="group"?"👥 ":"📢 ")+person.username;
     item.dataset.chatKind=conversation.kind;
+    item.dataset.chatTimestamp=last?.created_at?String(new Date(last.created_at).getTime()):"0";
+    item.dataset.chatSearch=(String(person.username||"")+" "+String(person.bio||"")+" "+String(conversation.title||"")+" "+String(last?.content||"")).toLocaleLowerCase();
     const preview=document.createElement("div"); preview.className="person-preview";
     preview.textContent=last?(last.deleted_at?"Сообщение удалено":(last.sender_id===currentUser.id?"Вы: ":"")+last.content):
       (conversation.kind==="channel"?"Публикаций пока нет":"Начните общение");
@@ -1551,11 +1590,14 @@ async function loadChats(){
     time.textContent=last?formatTime(last.created_at):(conversation.kind==="channel"?(conversation.is_public?"Публичный":"Приватный"):"");
     info.append(name,preview); item.append(avatar,info,time);
     item.onclick=()=>openChat(member.conversation_id,person,conversation);
-    if(activeChatFolder==="all" || activeChatFolder===conversation.kind)list.appendChild(item);
+    const isRecent=last?.created_at && Date.now()-new Date(last.created_at).getTime()<=7*24*60*60*1000;
+    if(activeChatFolder==="all" || activeChatFolder===conversation.kind || (activeChatFolder==="recent"&&isRecent))list.appendChild(item);
   }
+  Array.from(list.querySelectorAll(".chat-item")).sort((a,b)=>Number(b.dataset.chatTimestamp||0)-Number(a.dataset.chatTimestamp||0)).forEach(item=>list.appendChild(item));
   if(!list.children.length){
     list.innerHTML = '<div class="empty">В этой папке пока нет чатов.</div>';
   }
+  filterChatListSearch();
 }
 function filterChats(folder){
   activeChatFolder=folder;
@@ -1563,8 +1605,87 @@ function filterChats(folder){
   loadChats();
 }
 
+
+function filterChatListSearch(){
+  const input=document.getElementById("chatListSearch");
+  const query=(input?.value||"").trim().toLocaleLowerCase();
+  let visible=0;
+  document.querySelectorAll("#chatList .chat-item").forEach(item=>{
+    const match=!query||(item.dataset.chatSearch||"").includes(query);
+    item.classList.toggle("hidden",!match);
+    if(match)visible++;
+  });
+  const old=document.getElementById("chatSearchEmpty");
+  if(old)old.remove();
+  if(!visible){
+    const empty=document.createElement("div");empty.id="chatSearchEmpty";empty.className="empty";
+    empty.textContent=query?"Ничего не найдено. Попробуй другое имя или название.":"В этой папке пока нет чатов.";
+    document.getElementById("chatList")?.appendChild(empty);
+  }
+}
+function clearChatListSearch(){
+  const input=document.getElementById("chatListSearch");if(input)input.value="";
+  filterChatListSearch();
+}
+function toggleChatSearch(force){
+  const bar=document.getElementById("chatSearchBar");
+  const input=document.getElementById("chatMessageSearch");
+  if(!bar)return;
+  const show=typeof force==="boolean"?force:bar.classList.contains("hidden");
+  bar.classList.toggle("hidden",!show);
+  if(show){input?.focus();}else{if(input)input.value="";filterMessagesInChat();}
+}
+function filterMessagesInChat(){
+  const query=(document.getElementById("chatMessageSearch")?.value||"").trim().toLocaleLowerCase();
+  let count=0;
+  document.querySelectorAll("#messages .message").forEach(item=>{
+    const match=!query||(item.textContent||"").toLocaleLowerCase().includes(query);
+    item.classList.toggle("hidden",!match);if(match)count++;
+  });
+  const box=document.getElementById("messages");
+  let empty=document.getElementById("messageSearchEmpty");
+  if(query&&!count){
+    if(!empty){empty=document.createElement("div");empty.id="messageSearchEmpty";empty.className="empty";box.appendChild(empty);}
+    empty.textContent="Сообщений по этому запросу нет.";
+  }else if(empty)empty.remove();
+}
+function closeSharedMedia(){document.getElementById("sharedMediaOverlay")?.classList.add("hidden");}
+async function openSharedMedia(){
+  const overlay=document.getElementById("sharedMediaOverlay"),list=document.getElementById("sharedMediaList");
+  if(!overlay||!list||!currentConversation)return;
+  overlay.classList.remove("hidden");list.innerHTML='<div class="empty">Ищем ссылки и медиа…</div>';
+  const {data,error}=await db.from("messages").select("id,content,created_at,sender_id,deleted_at").eq("conversation_id",currentConversation).order("created_at",{ascending:false}).limit(300);
+  if(error){list.textContent="Не удалось загрузить материалы: "+error.message;return;}
+  list.innerHTML="";
+  const urlPattern=/https?:\/\/[^\s<>"']+/gi;
+  const entries=[];
+  (data||[]).filter(m=>!m.deleted_at&&typeof m.content==="string"&&!isVoiceMessage(m.content)&&!isStickerMessage(m.content)).forEach(m=>{
+    const urls=m.content.match(urlPattern)||[];
+    urls.forEach(raw=>{
+      const url=raw.replace(/[),.!?]+$/,"");
+      if(url&&!entries.some(x=>x.url===url))entries.push({url,created_at:m.created_at,content:m.content});
+    });
+  });
+  if(!entries.length){
+    list.innerHTML='<div class="empty"><div class="empty-icon">▧</div><strong>Пока нет общих ссылок</strong><br><span class="status">Ссылки, которыми поделятся в этом чате, появятся здесь.</span></div>';
+    return;
+  }
+  entries.forEach(entry=>{
+    let host="Ссылка";try{host=new URL(entry.url).hostname.replace(/^www\./,"");}catch(_){}
+    const card=document.createElement("div");card.className="shared-media-card";
+    const icon=document.createElement("div");icon.className="shared-media-icon";icon.textContent=/\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(entry.url)?"🖼":"🔗";
+    const copy=document.createElement("div");copy.className="shared-media-copy";
+    const title=document.createElement("strong");title.textContent=host;
+    const link=document.createElement("a");link.href=entry.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=entry.url;
+    const date=document.createElement("small");date.textContent=formatTime(entry.created_at);
+    copy.append(title,link,date);card.append(icon,copy);list.appendChild(card);
+  });
+}
+
 // ОТКРЫТИЕ ЧАТА
 async function openChat(conversationId,person,conversation=null){
+  toggleChatSearch(false);
+  closeSharedMedia();
   currentConversation = conversationId;
   currentChatPerson = person;
   currentChatInfo = conversation || {kind:person.kind || "direct",title:person.username};
@@ -1593,6 +1714,7 @@ async function openChat(conversationId,person,conversation=null){
 
   currentReplyTarget=null;document.getElementById("replyPreview").classList.add("hidden");
   await loadMessages();
+  filterMessagesInChat();
   await loadPinnedMessages();
   applyChatAppearance();
   if(currentChatInfo.kind==="direct")applyLocalChatState();
@@ -1650,6 +1772,7 @@ async function loadMessages(){
 
   visibleData.filter(message=>!message.expires_at || new Date(message.expires_at).getTime()>Date.now()).forEach(message=>addMessage(message,false));
   box.scrollTop = box.scrollHeight;
+  filterMessagesInChat();
 }
 
 // ОТОБРАЖЕНИЕ СООБЩЕНИЯ
