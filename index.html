@@ -206,6 +206,9 @@ button{cursor:pointer}
 .section-actions button{border:0;border-radius:12px;padding:10px 12px;background:var(--soft);color:var(--blue);font-weight:700}
 .message-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:7px}
 .message-actions button{border:0;background:transparent;color:#3978e8;font-size:11px;padding:2px 4px}
+.community-avatar-picker{display:none}
+#chatAvatar{object-fit:cover}
+
 .message.deleted .message-body{font-style:italic;color:#8290a5}
 
 
@@ -1197,23 +1200,108 @@ async function discoverChannels(){
   await openChat(selected.id,person,{...selected,kind:"channel"});
 }
 
+async function findCommunityUser(){
+  const username=cleanUsername(prompt("Имя пользователя (без @):")||"");
+  if(!username) return null;
+  const {data:user,error}=await db.from("profiles").select("id,username").eq("username",username).maybeSingle();
+  if(error || !user){alert("Пользователь не найден.");return null;}
+  return user;
+}
+
+async function uploadCommunityAvatar(){
+  const file=await new Promise(resolve=>{
+    const picker=document.createElement("input");
+    picker.type="file"; picker.accept="image/*";
+    picker.onchange=()=>resolve(picker.files?.[0]||null);
+    picker.click();
+  });
+  if(!file) return;
+  if(!file.type.startsWith("image/") || file.size>5*1024*1024){
+    alert("Выбери изображение размером не более 5 МБ.");return;
+  }
+  const extension=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
+  const path=currentUser.id+"/community/"+currentConversation+"-"+Date.now()+"."+extension;
+  const {error:uploadError}=await db.storage.from("avatars").upload(path,file,{contentType:file.type,upsert:false});
+  if(uploadError){alert("Не удалось загрузить аватар: "+uploadError.message);return;}
+  const {data}=db.storage.from("avatars").getPublicUrl(path);
+  const {error}=await db.rpc("update_community_details",{
+    p_conversation_id:currentConversation,p_title:null,p_description:null,p_avatar_url:data.publicUrl
+  });
+  if(error){alert("Не удалось сохранить аватар: "+error.message);return;}
+  currentChatInfo.avatar_url=data.publicUrl;
+  currentChatPerson.avatar_url=data.publicUrl;
+  document.getElementById("chatAvatar").src=data.publicUrl;
+  await loadChats();
+  alert("Аватар сообщества обновлён!");
+}
+
 async function manageConversation(){
   if(!currentChatInfo || currentChatInfo.kind==="direct") return;
-  const action=prompt("Управление сообществом:\n1 — добавить участника по имени\n2 — удалить участника по имени\n3 — выйти из сообщества");
-  if(action==="3"){
-    const {error}=await db.rpc("remove_conversation_member",{p_conversation_id:currentConversation,p_user_id:currentUser.id});
-    if(error){alert(error.message);return;} await closeChat(); return;
+  const owner=currentChatRole==="owner";
+  const admin=owner || currentChatRole==="admin";
+  const options=[
+    "1 — изменить название и описание",
+    "2 — изменить аватар сообщества",
+    "3 — добавить участника",
+    "4 — удалить участника",
+    "5 — назначить администратора (владелец)",
+    "6 — снять права администратора (владелец)",
+    "7 — передать права владельца (владелец)",
+    "8 — выйти из сообщества"
+  ];
+  const action=prompt("Управление сообществом:\n"+options.join("\n")+
+    "\n\nВаши права: "+(owner?"владелец":admin?"администратор":"участник"));
+  if(!action) return;
+  if(action==="1"){
+    if(!admin){alert("Изменять оформление могут только администраторы.");return;}
+    const title=prompt("Новое название:",currentChatInfo.title||"");
+    if(title===null) return;
+    const description=prompt("Новое описание:",currentChatInfo.description||"");
+    if(description===null) return;
+    const {error}=await db.rpc("update_community_details",{
+      p_conversation_id:currentConversation,p_title:title,p_description:description,p_avatar_url:null
+    });
+    if(error){alert("Не удалось сохранить: "+error.message);return;}
+    currentChatInfo.title=title.trim(); currentChatInfo.description=description;
+    document.getElementById("chatTitle").textContent=(currentChatInfo.kind==="group"?"👥 ":"📢 ")+title.trim();
+    document.getElementById("chatSubtitle").textContent=description || (currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO");
+    await loadChats(); alert("Название и описание обновлены!"); return;
   }
-  if(action!=="1" && action!=="2") return;
-  const username=cleanUsername(prompt("Имя пользователя:")||"");
-  if(!username) return;
-  const {data:user}=await db.from("profiles").select("id").eq("username",username).maybeSingle();
-  if(!user){alert("Пользователь не найден.");return;}
-  const rpc=action==="1"?"add_conversation_member":"remove_conversation_member";
-  const args=action==="1"?{p_conversation_id:currentConversation,p_user_id:user.id}:{p_conversation_id:currentConversation,p_user_id:user.id};
-  const {error}=await db.rpc(rpc,args);
-  if(error) alert("Не удалось выполнить действие: "+error.message);
-  else alert("Готово!");
+  if(action==="2"){
+    if(!admin){alert("Менять аватар могут только администраторы.");return;}
+    await uploadCommunityAvatar(); return;
+  }
+  if(action==="3" || action==="4"){
+    if(!admin){alert("Управлять участниками могут только администраторы.");return;}
+    const user=await findCommunityUser(); if(!user) return;
+    const rpc=action==="3"?"add_conversation_member":"remove_conversation_member";
+    const {error}=await db.rpc(rpc,{p_conversation_id:currentConversation,p_user_id:user.id});
+    if(error){alert("Не удалось выполнить действие: "+error.message);return;}
+    alert(action==="3"?"Участник добавлен.":"Участник удалён."); await loadChats(); return;
+  }
+  if(action==="5" || action==="6"){
+    if(!owner){alert("Назначать администраторов может только владелец.");return;}
+    const user=await findCommunityUser(); if(!user) return;
+    const {error}=await db.rpc("set_conversation_admin",{
+      p_conversation_id:currentConversation,p_user_id:user.id,p_make_admin:action==="5"
+    });
+    if(error){alert("Не удалось изменить права: "+error.message);return;}
+    alert(action==="5"?"Администратор назначен.":"Права администратора сняты."); return;
+  }
+  if(action==="7"){
+    if(!owner){alert("Передать права может только владелец.");return;}
+    const user=await findCommunityUser(); if(!user) return;
+    if(!confirm("Передать владение пользователю @"+user.username+"? Вы станете администратором.")) return;
+    const {error}=await db.rpc("transfer_conversation_ownership",{
+      p_conversation_id:currentConversation,p_new_owner_id:user.id
+    });
+    if(error){alert("Не удалось передать права: "+error.message);return;}
+    currentChatRole="admin"; alert("Права владельца переданы."); return;
+  }
+  if(action==="8"){
+    const {error}=await db.rpc("remove_conversation_member",{p_conversation_id:currentConversation,p_user_id:currentUser.id});
+    if(error){alert(error.message);return;} await closeChat();
+  }
 }
 
 // ОТПРАВКА СООБЩЕНИЯ
