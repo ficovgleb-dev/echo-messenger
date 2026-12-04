@@ -332,6 +332,17 @@ button{cursor:pointer}
 .chat-header-info{flex:1;min-width:0}
 .chat-header-name{font-weight:800}
 .chat-header-status{font-size:12px;color:var(--muted);margin-top:3px}
+.call-actions{display:flex;gap:6px;align-items:center}
+.call-action{width:38px;height:38px;border:0;border-radius:50%;background:var(--soft);font-size:18px;cursor:pointer}
+.call-overlay{position:fixed;inset:0;z-index:100;background:#101827eF;display:flex;align-items:center;justify-content:center;padding:18px}
+.call-panel{width:min(100%,440px);background:var(--panel);color:var(--text);border-radius:22px;padding:20px;text-align:center;box-shadow:0 20px 70px #0005}
+.call-panel h3{margin:8px 0}.call-panel p{color:var(--muted);margin:6px 0 16px}
+.call-videos{display:grid;gap:8px;margin:12px 0}
+.call-videos video{width:100%;max-height:300px;object-fit:cover;background:#111;border-radius:14px}
+.call-controls{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:14px}
+.call-controls button{border:0;border-radius:14px;padding:12px 16px;font-weight:700;background:var(--soft);color:var(--text)}
+.call-controls .call-end{background:#dc3545;color:white}
+.call-controls .call-accept{background:#16a36a;color:white}
 .messages{
   flex:1;
   overflow-y:auto;
@@ -568,6 +579,10 @@ button{cursor:pointer}
       <div id="chatTitle" class="chat-header-name">Чат</div>
       <div id="chatSubtitle" class="chat-header-status">ECHO</div>
     </div>
+    <div id="callActions" class="call-actions hidden">
+      <button class="call-action" onclick="startCall('audio')" aria-label="Аудиозвонок" title="Аудиозвонок">📞</button>
+      <button class="call-action" onclick="startCall('video')" aria-label="Видеозвонок" title="Видеозвонок">🎥</button>
+    </div>
     <button class="icon-btn" onclick="manageConversation()" aria-label="Управление чатом">⋯</button>
   </header>
 
@@ -580,6 +595,27 @@ button{cursor:pointer}
   </div>
   <p id="messageStatus" class="status" style="padding:0 14px"></p>
 </section>
+
+<div id="callOverlay" class="call-overlay hidden">
+  <div class="call-panel">
+    <h3 id="callTitle">Звонок ECHO</h3>
+    <p id="callStatus">Подключение...</p>
+    <div class="call-videos">
+      <video id="remoteCallVideo" autoplay playsinline></video>
+      <video id="localCallVideo" autoplay playsinline muted></video>
+    </div>
+    <audio id="remoteCallAudio" autoplay></audio>
+    <div id="incomingCallControls" class="call-controls hidden">
+      <button class="call-accept" onclick="acceptCall()">Ответить</button>
+      <button class="call-end" onclick="declineCall()">Отклонить</button>
+    </div>
+    <div id="activeCallControls" class="call-controls hidden">
+      <button id="muteCallButton" onclick="toggleCallMute()">Выключить микрофон</button>
+      <button id="cameraCallButton" onclick="toggleCallCamera()">Выключить камеру</button>
+      <button class="call-end" onclick="endCall()">Завершить</button>
+    </div>
+  </div>
+</div>
 
 <script>
 const SUPABASE_URL = "https://rxkujvqysxwgyitbagml.supabase.co";
@@ -752,6 +788,7 @@ async function enterApp(){
 
   showTab("chats");
   await loadChats();
+  await setupCallListeners();
 }
 
 // ГЛОБАЛЬНОЕ АДМИНИСТРИРОВАНИЕ ECHO
@@ -1167,6 +1204,7 @@ async function openChat(conversationId,person,conversation=null){
 
   document.getElementById("chatSubtitle").textContent =
     currentChatInfo.kind==="direct" ? (person.bio || formatLastSeen(person.last_seen)) : (currentChatInfo.description || (currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO"));
+  document.getElementById("callActions").classList.toggle("hidden",currentChatInfo.kind!=="direct");
 
   await loadMessages();
   if(currentChatInfo.kind==="direct")applyLocalChatState();
@@ -1568,6 +1606,172 @@ async function closeChat(){
   await loadChats();
 }
 
+// ЗВОНКИ ECHO: WebRTC + приватная сигнализация Supabase Realtime
+const callChannels = new Map();
+let activeCall = null;
+let queuedIceCandidates = [];
+let callMuted = false;
+let callCameraOff = false;
+const callIceServers = [{urls:"stun:stun.l.google.com:19302"}];
+
+function callPeerName(){return currentChatPerson?.username ? "@"+currentChatPerson.username : "Пользователь";}
+function callSignalChannel(conversationId){return callChannels.get(conversationId);}
+async function sendCallSignal(type,data={}){
+  if(!activeCall)return;
+  const channel=callSignalChannel(activeCall.conversationId);
+  if(!channel)throw new Error("Канал звонка ещё подключается. Попробуй снова.");
+  const result=await channel.send({type:"broadcast",event:"call_signal",payload:{
+    type,conversationId:activeCall.conversationId,from:currentUser.id,to:activeCall.remoteUserId,
+    callId:activeCall.callId,data
+  }});
+  if(result!=="ok" && result?.status!=="ok") console.warn("Call signal status:",result);
+}
+function showCallOverlay(title,status){
+  document.getElementById("callTitle").textContent=title;
+  document.getElementById("callStatus").textContent=status;
+  document.getElementById("callOverlay").classList.remove("hidden");
+}
+function setCallControls(incoming){
+  document.getElementById("incomingCallControls").classList.toggle("hidden",!incoming);
+  document.getElementById("activeCallControls").classList.toggle("hidden",incoming);
+}
+async function setupCallListeners(){
+  for(const [id,channel] of callChannels){await db.removeChannel(channel);callChannels.delete(id);}
+  if(!currentUser)return;
+  const {data:members,error}=await db.from("conversation_members").select("conversation_id").eq("user_id",currentUser.id);
+  if(error){console.warn("Could not load call conversations:",error);return;}
+  for(const member of (members||[])){
+    const {data:conversation}=await db.from("conversations").select("kind").eq("id",member.conversation_id).maybeSingle();
+    if(conversation?.kind!=="direct")continue;
+    const conversationId=member.conversation_id;
+    const channel=db.channel("echo-call:"+conversationId,{config:{private:true}})
+      .on("broadcast",{event:"call_signal"},({payload})=>handleCallSignal(payload))
+      .subscribe(status=>{if(status==="CHANNEL_ERROR")console.warn("Call channel unavailable:",conversationId);});
+    callChannels.set(conversationId,channel);
+  }
+}
+async function handleCallSignal(signal){
+  if(!signal || signal.to!==currentUser?.id || signal.from===currentUser?.id)return;
+  if(signal.type==="invite"){
+    if(activeCall)return;
+    const {data:members}=await db.from("conversation_members").select("user_id").eq("conversation_id",signal.conversationId).neq("user_id",currentUser.id);
+    const remoteId=members?.[0]?.user_id;
+    if(!remoteId)return;
+    const {data:profile}=await db.from("profiles").select("username").eq("id",remoteId).maybeSingle();
+    activeCall={conversationId:signal.conversationId,remoteUserId:remoteId,callId:signal.callId,kind:signal.data?.kind||"audio",initiator:false,peer:null,stream:null};
+    showCallOverlay("Входящий "+(activeCall.kind==="video"?"видеозвонок":"аудиозвонок"),"Звонит "+(profile?.username?"@"+profile.username:"пользователь"));
+    setCallControls(true);
+    return;
+  }
+  if(!activeCall || signal.callId!==activeCall.callId || signal.conversationId!==activeCall.conversationId)return;
+  try{
+    if(signal.type==="accepted" && activeCall.initiator){await createCallOffer();return;}
+    if(signal.type==="declined" || signal.type==="ended"){finishCallUI(signal.type==="declined"?"Звонок отклонён":"Звонок завершён");return;}
+    if(signal.type==="offer" && !activeCall.initiator){
+      await activeCall.peer.setRemoteDescription(new RTCSessionDescription(signal.data.description));
+      for(const candidate of queuedIceCandidates){await activeCall.peer.addIceCandidate(candidate);}queuedIceCandidates=[];
+      const answer=await activeCall.peer.createAnswer();await activeCall.peer.setLocalDescription(answer);
+      await sendCallSignal("answer",{description:activeCall.peer.localDescription});return;
+    }
+    if(signal.type==="answer" && activeCall.initiator){
+      await activeCall.peer.setRemoteDescription(new RTCSessionDescription(signal.data.description));
+      for(const candidate of queuedIceCandidates){await activeCall.peer.addIceCandidate(candidate);}queuedIceCandidates=[];return;
+    }
+    if(signal.type==="ice" && signal.data?.candidate){
+      const candidate=new RTCIceCandidate(signal.data.candidate);
+      if(activeCall.peer?.remoteDescription)await activeCall.peer.addIceCandidate(candidate);else queuedIceCandidates.push(candidate);
+    }
+  }catch(error){console.error("Call signaling error:",error);finishCallUI("Ошибка соединения: "+error.message);}
+}
+async function startCall(kind){
+  if(!currentUser || !currentConversation || currentChatInfo?.kind!=="direct")return;
+  if(activeCall){alert("У тебя уже есть активный звонок.");return;}
+  const channel=callSignalChannel(currentConversation);
+  if(!channel){alert("Подключаем звонки. Подожди пару секунд и попробуй снова.");return;}
+  const {data:members}=await db.from("conversation_members").select("user_id").eq("conversation_id",currentConversation).neq("user_id",currentUser.id);
+  const remoteUserId=members?.[0]?.user_id;
+  if(!remoteUserId){alert("Не удалось найти собеседника.");return;}
+  activeCall={conversationId:currentConversation,remoteUserId,callId:crypto.randomUUID(),kind,initiator:true,peer:null,stream:null};
+  try{
+    activeCall.stream=await navigator.mediaDevices.getUserMedia({audio:true,video:kind==="video"});
+    showCallOverlay(kind==="video"?"Видеозвонок":"Аудиозвонок","Вызов "+callPeerName()+"…");
+    setCallControls(false);attachLocalCallStream();
+    await sendCallSignal("invite",{kind});
+  }catch(error){console.error(error);finishCallUI("Не удалось начать звонок. Проверь разрешение на микрофон и камеру.");}
+}
+async function acceptCall(){
+  if(!activeCall || activeCall.initiator)return;
+  try{
+    activeCall.stream=await navigator.mediaDevices.getUserMedia({audio:true,video:activeCall.kind==="video"});
+    activeCall.peer=createCallPeer();
+    attachLocalCallStream();
+    setCallControls(false);
+    document.getElementById("callStatus").textContent="Подключаемся…";
+    await sendCallSignal("accepted");
+  }catch(error){console.error(error);finishCallUI("Нет доступа к микрофону или камере.");}
+}
+async function createCallOffer(){
+  if(!activeCall?.peer)activeCall.peer=createCallPeer();
+  const offer=await activeCall.peer.createOffer();
+  await activeCall.peer.setLocalDescription(offer);
+  await sendCallSignal("offer",{description:activeCall.peer.localDescription});
+  document.getElementById("callStatus").textContent="Ожидаем подключения…";
+}
+function createCallPeer(){
+  const peer=new RTCPeerConnection({iceServers:callIceServers});
+  activeCall.stream.getTracks().forEach(track=>peer.addTrack(track,activeCall.stream));
+  peer.onicecandidate=event=>{if(event.candidate)sendCallSignal("ice",{candidate:event.candidate}).catch(console.warn);};
+  peer.ontrack=event=>{
+    const stream=event.streams[0];
+    const video=document.getElementById("remoteCallVideo");
+    const audio=document.getElementById("remoteCallAudio");
+    if(activeCall.kind==="video"){video.srcObject=stream;video.classList.remove("hidden");audio.srcObject=null;}
+    else{audio.srcObject=stream;video.classList.add("hidden");}
+    document.getElementById("callStatus").textContent="На связи";
+  };
+  peer.onconnectionstatechange=()=>{
+    if(peer.connectionState==="connected")document.getElementById("callStatus").textContent="На связи";
+    if(["failed","disconnected","closed"].includes(peer.connectionState) && activeCall)document.getElementById("callStatus").textContent="Соединение прервано…";
+  };
+  return peer;
+}
+function attachLocalCallStream(){
+  const local=document.getElementById("localCallVideo");
+  local.srcObject=activeCall?.kind==="video"?activeCall.stream:null;
+  local.classList.toggle("hidden",activeCall?.kind!=="video");
+}
+function toggleCallMute(){
+  if(!activeCall?.stream)return;
+  callMuted=!callMuted;activeCall.stream.getAudioTracks().forEach(track=>track.enabled=!callMuted);
+  document.getElementById("muteCallButton").textContent=callMuted?"Включить микрофон":"Выключить микрофон";
+}
+function toggleCallCamera(){
+  if(!activeCall?.stream || activeCall.kind!=="video")return;
+  callCameraOff=!callCameraOff;activeCall.stream.getVideoTracks().forEach(track=>track.enabled=!callCameraOff);
+  document.getElementById("cameraCallButton").textContent=callCameraOff?"Включить камеру":"Выключить камеру";
+}
+async function declineCall(){
+  if(activeCall)try{await sendCallSignal("declined");}catch(e){console.warn(e);}
+  finishCallUI("Звонок отклонён");
+}
+async function endCall(){
+  if(activeCall)try{await sendCallSignal("ended");}catch(e){console.warn(e);}
+  finishCallUI("Звонок завершён");
+}
+function finishCallUI(message){
+  const old=activeCall;activeCall=null;queuedIceCandidates=[];callMuted=false;callCameraOff=false;
+  if(old?.peer){old.peer.ontrack=null;old.peer.close();}
+  if(old?.stream)old.stream.getTracks().forEach(track=>track.stop());
+  const remoteVideo=document.getElementById("remoteCallVideo"),localVideo=document.getElementById("localCallVideo"),remoteAudio=document.getElementById("remoteCallAudio");
+  remoteVideo.srcObject=null;localVideo.srcObject=null;remoteAudio.srcObject=null;
+  document.getElementById("muteCallButton").textContent="Выключить микрофон";
+  document.getElementById("cameraCallButton").textContent="Выключить камеру";
+  setCallControls(false);document.getElementById("callTitle").textContent="Звонок ECHO";
+  document.getElementById("callStatus").textContent=message;
+  if(message) setTimeout(()=>document.getElementById("callOverlay").classList.add("hidden"),1400);
+  else document.getElementById("callOverlay").classList.add("hidden");
+}
+
 // СОХРАНЕНИЕ ПРОФИЛЯ
 async function saveProfile(){
   const status = document.getElementById("profileStatus");
@@ -1668,6 +1872,9 @@ if(localStorage.getItem("echo-theme")==="dark"){
 
 // ВЫХОД
 async function signOut(){
+  if(activeCall)finishCallUI("");
+  for(const channel of callChannels.values())await db.removeChannel(channel);
+  callChannels.clear();
   if(currentChatChannel){
     await db.removeChannel(currentChatChannel);
     currentChatChannel = null;
