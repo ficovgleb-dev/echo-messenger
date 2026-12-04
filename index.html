@@ -1342,6 +1342,7 @@ async function openChat(conversationId,person,conversation=null){
   const {data:membership}=await db.from("conversation_members").select("role")
     .eq("conversation_id",conversationId).eq("user_id",currentUser.id).maybeSingle();
   currentChatRole=membership?.role || "member";
+  if(currentChatInfo.created_by===currentUser.id && currentChatRole!=="owner")currentChatRole="owner";
   const channelReadOnly=currentChatInfo.kind==="channel" && !["owner","admin"].includes(currentChatRole);
   document.getElementById("messageInput").disabled=channelReadOnly;
   document.getElementById("messageInput").placeholder=channelReadOnly?"Публиковать могут только администраторы":"Сообщение...";
@@ -1648,7 +1649,7 @@ async function manageConversation(){
     {icon:"♛",label:"Назначить администратора",sub:"Добавить администратора сообщества",action:"promote",disabled:!owner},
     {icon:"♙",label:"Снять права администратора",sub:"Вернуть роль обычного участника",action:"demote",disabled:!owner},
     {icon:"⇧",label:"Передать владение",sub:"Вы станете администратором",action:"transfer",disabled:!owner,danger:true},
-    ...(currentChatInfo.kind==="group" ? [{icon:"⌫",label:"Удалить группу у всех",sub:"Удалит группу, участников и всю переписку без передачи прав",action:"delete-group",disabled:!owner,danger:true}] : []),
+    ...(["group","channel"].includes(currentChatInfo.kind) ? [{icon:"⌫",label:currentChatInfo.kind==="group"?"Удалить группу у всех":"Удалить канал у всех",sub:"Удалит сообщество, участников и переписку для всех",action:"delete-community",disabled:!admin,danger:true}] : []),
     {icon:"↪",label:"Покинуть сообщество",sub:"Выйти из этой группы или канала",action:"leave",danger:true}
   ];
   showActionSheet(items,"Управление сообществом",currentChatRole==="owner"?"Владелец":admin?"Администратор":"Участник");
@@ -1690,14 +1691,16 @@ async function runCommunityAction(action){
     if(error){alert("Не удалось передать права: "+error.message);return;}
     currentChatRole="admin";alert("Права владельца переданы.");return;
   }
-  if(action==="delete-group"){
-    if(!owner || currentChatInfo?.kind!=="group"){alert("Удалить группу может только её владелец.");return;}
-    const groupName=currentChatInfo.title || currentChatPerson?.username || "эту группу";
-    if(!confirm("Удалить группу «"+groupName+"» у ВСЕХ участников?\n\nБудут безвозвратно удалены группа, список участников и все сообщения. Передавать права не нужно."))return;
-    const {error}=await db.rpc("delete_group_for_everyone",{p_conversation_id:currentConversation});
-    if(error){alert("Не удалось удалить группу: "+error.message);return;}
-    alert("Группа удалена у всех участников.");
+  if(action==="delete-community"){
+    if(!admin || !["group","channel"].includes(currentChatInfo?.kind)){alert("Удалить сообщество может только его создатель или администратор.");return;}
+    const isGroup=currentChatInfo.kind==="group";
+    const communityName=currentChatInfo.title || (isGroup?"эту группу":"этот канал");
+    if(!confirm("Удалить "+(isGroup?"группу":"канал")+" «"+communityName+"» у ВСЕХ участников?\n\nБудут удалены сообщество, список участников и все сообщения. Это действие нельзя отменить."))return;
+    const {error}=await db.rpc("delete_community_for_everyone",{p_conversation_id:currentConversation});
+    if(error){alert("Не удалось удалить сообщество: "+error.message);return;}
+    alert((isGroup?"Группа":"Канал")+" удален(а) у всех участников.");
     await closeChat();
+    await loadChats();
     return;
   }
   if(action==="leave"){
