@@ -656,6 +656,70 @@ button{touch-action:manipulation}
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+/* ECHO layout integrity: keep every label and text inside its own surface */
+*,*::before,*::after{box-sizing:border-box}
+img,video,canvas,svg{max-width:100%}
+button,input,textarea,select{max-width:100%;min-width:0;font:inherit}
+button{white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+input,textarea,select{overflow:hidden;text-overflow:ellipsis}
+textarea{white-space:pre-wrap;overflow-wrap:anywhere}
+:where(p,span,strong,b,small,label,h1,h2,h3,h4,.section-heading,.settings-title,.settings-label,.person-name,.person-preview,.chat-header-name,.chat-header-status,.story-name,.nav-btn,.message,.message-quote,.pinned-bar,.reply-preview,.status,.empty,.action-sheet-item,.call-topbar,.call-status){
+  min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal;
+}
+:where(.app,.content,.settings-page,.settings-card,.auth-card,.chat-screen,.action-sheet,.modal,.panel){min-width:0;max-width:100%}
+.topbar,.chat-header,.settings-header,.message-compose,.schedule-compose,.pinned-bar,.reply-preview{min-width:0}
+.brand-lockup,.top-actions,.chat-header-info,.call-actions,.person-info{min-width:0}
+.person-info{flex:1;overflow:hidden}
+.person-name,.person-preview{display:block;white-space:normal;overflow-wrap:anywhere}
+#chatList .chat-item,#chatList .contact-item{min-width:0;max-width:100%;overflow:hidden;align-items:center}
+#chatList .chat-item .avatar,#chatList .contact-item .avatar{flex:0 0 auto}
+.chat-folders{display:flex;flex-wrap:wrap;min-width:0}
+.chat-folder{max-width:100%;white-space:normal;overflow-wrap:anywhere;flex:0 1 auto}
+.section-heading{line-height:1.25;overflow-wrap:anywhere}
+.story-bubble{min-width:0;max-width:76px;white-space:normal}
+.story-name{display:block;max-width:100%;line-height:1.2;overflow-wrap:anywhere}
+.chat-header{min-height:66px;height:auto;max-height:none}
+.chat-header-info{flex:1 1 80px;overflow:hidden}
+.chat-header-name{display:block;white-space:normal;line-height:1.2;overflow-wrap:anywhere}
+.chat-header-status{white-space:normal;line-height:1.25;overflow-wrap:anywhere}
+.call-actions{flex:0 0 auto}
+.chat-header>.icon-btn,.chat-header>.back-btn,.chat-header>.avatar{flex:0 0 auto}
+.settings-header{height:auto;min-height:76px;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:center;gap:10px;padding:12px 14px}
+.settings-header .settings-title{position:static;left:auto;top:auto;transform:none;margin:0;text-align:center;white-space:normal;line-height:1.15;overflow-wrap:anywhere}
+.settings-back{white-space:normal;justify-content:center;max-width:100%;padding:9px 10px;font-size:14px}
+.settings-card{min-width:0;overflow:hidden;overflow-wrap:anywhere}
+.settings-card>*{min-width:0;max-width:100%}
+.settings-card input,.settings-card textarea{min-width:0;max-width:100%}
+.profile-center strong{max-width:100%;overflow-wrap:anywhere}
+.messages{min-width:0}
+.message{min-width:0;max-width:min(88%,680px);overflow-wrap:anywhere;word-break:normal}
+.message-body,.message-body *{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.message-quote{min-width:0;max-width:100%;overflow:hidden}
+.message-quote span{white-space:normal;overflow-wrap:anywhere}
+.message-time{white-space:nowrap}
+.pinned-bar{flex-wrap:wrap}
+.pinned-bar strong{flex:0 0 auto}
+.pinned-bar span{min-width:0;flex:1 1 120px;white-space:normal;overflow-wrap:anywhere}
+.reply-preview{flex-wrap:wrap}
+.reply-preview-main{min-width:0;flex:1 1 140px}
+.message-compose input{min-width:0;flex:1 1 60px;max-width:100%}
+.schedule-compose input{min-width:0;flex:1 1 80px}
+.nav-btn{min-width:0;padding-inline:4px;text-align:center;overflow-wrap:anywhere}
+.nav-btn .nav-icon{flex:0 0 auto}
+.action-sheet{width:min(100%,560px);max-width:100%;overflow-x:hidden}
+.action-sheet-item{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.empty,.status{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:420px){
+  .settings-header{grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:7px;padding:10px}
+  .settings-back{font-size:12px;padding:8px 7px}
+  .settings-header .settings-title{font-size:19px}
+  .topbar{gap:8px}
+  .brand-caption{font-size:8px;letter-spacing:.07em}
+  .call-actions{gap:3px}
+  .call-action{width:34px;height:34px}
+  .message{max-width:92%}
+}
 </style>
 </head>
 
