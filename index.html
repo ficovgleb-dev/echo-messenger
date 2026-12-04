@@ -444,6 +444,10 @@ button{cursor:pointer}
   margin-top:5px;
   text-align:right;
 }
+.schedule-compose{display:flex;gap:8px;align-items:center;padding:10px 12px;background:var(--panel);border-top:1px solid var(--border)}
+.schedule-compose input{min-width:0;flex:1;padding:10px;border:1px solid var(--border);border-radius:11px;background:var(--bg);color:var(--text)}
+.schedule-compose button{border:0;border-radius:11px;padding:10px 13px;background:var(--soft);color:var(--blue);font-weight:750}
+.schedule-toggle{width:38px;height:40px;flex-shrink:0;border:0;border-radius:12px;background:var(--soft);color:var(--blue);font-size:18px}
 .message-compose{
   display:flex;
   gap:9px;
@@ -698,7 +702,12 @@ button{cursor:pointer}
   <div id="messages" class="messages"></div>
   <div id="replyPreview" class="reply-preview hidden"><div class="reply-preview-main"><div class="reply-preview-title">Ответ на сообщение</div><div id="replyPreviewText" class="reply-preview-text"></div></div><button onclick="cancelReply()" aria-label="Отменить ответ">×</button></div>
 
+  <div id="scheduleComposer" class="schedule-compose hidden">
+    <input id="scheduledAt" type="datetime-local" aria-label="Дата и время отправки">
+    <button onclick="scheduleMessage()">Запланировать</button>
+  </div>
   <div class="message-compose">
+    <button class="schedule-toggle" onclick="toggleScheduleComposer()" aria-label="Отложенная отправка" title="Отложенная отправка">🕒</button>
     <select id="messageExpiry" class="message-expiry" title="Время жизни сообщения" aria-label="Время жизни сообщения"><option value="0">∞</option><option value="60">1 мин</option><option value="3600">1 час</option><option value="86400">24 ч</option></select>
     <button class="sticker-toggle" onclick="toggleStickerPicker()" aria-label="Открыть стикеры" title="Стикеры">☺</button>
     <input id="messageInput" placeholder="Сообщение..." oninput="broadcastTyping()" onkeydown="if(event.key==='Enter')sendMessage()">
@@ -761,6 +770,8 @@ let currentChatInfo = null;
 let currentChatRole = "member";
 let searchTimer = null;
 let activeChatFolder="all";
+let scheduledWorkerTimer=null;
+let scheduledWorkerBusy=false;
 
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 function cleanUsername(value){
@@ -915,12 +926,14 @@ async function enterApp(){
   await refreshPushStatus();
 
   if(window.lastSeenTimer) clearInterval(window.lastSeenTimer);
+  if(scheduledWorkerTimer){clearInterval(scheduledWorkerTimer);scheduledWorkerTimer=null;}
   window.lastSeenTimer = setInterval(updateLastSeen,60000);
 
   showTab("chats");
   await loadChats();
   await loadStories();
   await setupCallListeners();
+  startScheduledMessageWorker();
 }
 
 // ГЛОБАЛЬНОЕ АДМИНИСТРИРОВАНИЕ ECHO
@@ -1935,6 +1948,63 @@ async function viewStoryGroup(stories,profile){
 function closeStoryViewer(){document.getElementById("storyViewer").classList.add("hidden");document.getElementById("storyViewerMedia").innerHTML="";}
 
 // ОТПРАВКА СООБЩЕНИЯ
+function toggleScheduleComposer(){
+  const panel=document.getElementById("scheduleComposer");
+  panel.classList.toggle("hidden");
+  if(!panel.classList.contains("hidden")){
+    const input=document.getElementById("scheduledAt");
+    const now=new Date(Date.now()+5*60000);
+    now.setMinutes(now.getMinutes()-now.getTimezoneOffset());
+    input.min=now.toISOString().slice(0,16);
+    if(!input.value)input.value=input.min;
+    input.focus();
+  }
+}
+async function scheduleMessage(){
+  const input=document.getElementById("messageInput");
+  const content=input.value.trim();
+  const scheduledValue=document.getElementById("scheduledAt").value;
+  const when=new Date(scheduledValue);
+  const status=document.getElementById("messageStatus");
+  if(!currentUser||!currentConversation||!content){status.textContent="Сначала напиши сообщение.";return;}
+  if(!scheduledValue||Number.isNaN(when.getTime())||when.getTime()<Date.now()+60000){status.textContent="Выбери время хотя бы через минуту.";return;}
+  if(content.length>5000){status.textContent="Сообщение слишком длинное.";return;}
+  if(document.getElementById("messageInput").disabled || (currentChatInfo?.kind==="direct"&&localChatSetting("blocked")[currentChatPerson?.id])){status.textContent="В этом чате нельзя отправить сообщение.";return;}
+  const {error}=await db.from("echo_scheduled_messages").insert({sender_id:currentUser.id,conversation_id:currentConversation,content,scheduled_for:when.toISOString()});
+  if(error){status.textContent="Не удалось запланировать: "+error.message;return;}
+  input.value="";
+  document.getElementById("scheduleComposer").classList.add("hidden");
+  status.textContent="Сообщение запланировано. Оно отправится, когда Echo будет открыт и подключён к интернету. ❤️";
+  processDueScheduledMessages();
+}
+function startScheduledMessageWorker(){
+  if(scheduledWorkerTimer)clearInterval(scheduledWorkerTimer);
+  processDueScheduledMessages();
+  scheduledWorkerTimer=setInterval(processDueScheduledMessages,15000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)processDueScheduledMessages();});
+}
+async function processDueScheduledMessages(){
+  if(!currentUser||scheduledWorkerBusy||!navigator.onLine)return;
+  scheduledWorkerBusy=true;
+  try{
+    const now=new Date().toISOString();
+    const {data:due,error}=await db.from("echo_scheduled_messages").select("id,conversation_id,content").eq("sender_id",currentUser.id).eq("status","pending").lte("scheduled_for",now).order("scheduled_for",{ascending:true}).limit(10);
+    if(error)throw error;
+    for(const row of due||[]){
+      const {data:claimed,error:claimError}=await db.from("echo_scheduled_messages").update({status:"sending"}).eq("id",row.id).eq("status","pending").select("id,conversation_id,content").maybeSingle();
+      if(claimError)throw claimError;
+      if(!claimed)continue;
+      const {error:sendError}=await db.from("messages").insert({conversation_id:claimed.conversation_id,sender_id:currentUser.id,content:claimed.content,reply_to_message_id:null,expires_at:null});
+      if(sendError){
+        await db.from("echo_scheduled_messages").update({status:"pending"}).eq("id",row.id).eq("status","sending");
+        console.warn("Scheduled message delivery failed:",sendError);
+        continue;
+      }
+      await db.from("echo_scheduled_messages").delete().eq("id",row.id);
+    }
+  }catch(error){console.warn("Scheduled message worker:",error);}
+  finally{scheduledWorkerBusy=false;}
+}
 async function sendMessage(){
   const input = document.getElementById("messageInput");
   const status = document.getElementById("messageStatus");
