@@ -46,6 +46,7 @@ body.dark.theme-rose{--soft:#4b2938}
 .pinned-bar{padding:9px 14px;background:var(--soft);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:9px;cursor:pointer}
 .pinned-bar strong{font-size:12px;color:var(--blue)}.pinned-bar span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
 .pinned-bar button{border:0;background:transparent;color:var(--muted);font-size:18px}
+.message-highlight{animation:messagePulse 1.4s ease}@keyframes messagePulse{0%,100%{outline:0 solid transparent}25%,70%{outline:3px solid var(--blue);outline-offset:3px}}
 .voice-speed{border:0;border-radius:9px;background:var(--soft);color:var(--blue);font-size:11px;font-weight:750;padding:5px 8px;margin-left:6px}
 .theme-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
 .theme-option{padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);display:flex;align-items:center;gap:9px;font-weight:700}
@@ -2400,6 +2401,7 @@ if(localStorage.getItem("echo-theme")==="dark"){
 async function signOut(){
   if(activeCall)finishCallUI("");
   if(currentReactionChannel){await db.removeChannel(currentReactionChannel);currentReactionChannel=null;}
+  if(currentPinnedChannel){await db.removeChannel(currentPinnedChannel);currentPinnedChannel=null;}
   if(voiceRecorder?.state==="recording")cancelVoiceRecording();
   for(const channel of callChannels.values())await db.removeChannel(channel);
   callChannels.clear();
