@@ -56,6 +56,13 @@ body.dark.theme-rose{--soft:#4b2938}
 .sticker-option{border:1px solid var(--border);border-radius:13px;background:var(--bg);padding:8px 3px;min-height:58px;font-size:30px}
 .sticker-message{font-size:64px;line-height:1.15;padding:6px 12px;text-align:center;filter:drop-shadow(0 3px 4px #0002)}
 .sticker-pack-label{grid-column:1/-1;color:var(--muted);font-size:11px;font-weight:800;padding:3px 2px}
+.chat-folders{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}
+.chat-folder{flex:0 0 auto;border:1px solid var(--border);background:var(--bg);color:var(--muted);border-radius:999px;padding:8px 13px;font-size:12px;font-weight:750}
+.chat-folder.active{background:var(--soft);border-color:var(--blue);color:var(--blue)}
+.profile-status-line{font-size:12px;color:var(--blue);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.message-reactions button{transition:transform .18s ease}
+.message-reactions button:active{transform:scale(1.22)}
+.status-emoji-input{width:64px!important;text-align:center;font-size:20px}
 
 body{
   margin:0;
@@ -530,6 +537,12 @@ button{cursor:pointer}
   <!-- ЧАТЫ -->
   <main id="chatsPage" class="content">
     <div class="stories-wrap"><div class="stories-head"><div><div class="stories-title">Истории</div><div class="stories-hint">Моменты друзей на 24 часа</div></div><button class="section-actions" style="margin:0" onclick="createStory()">＋ Добавить</button></div><div id="storiesRow" class="stories-row"><span class="status">Загружаем истории…</span></div></div><div class="section-heading" style="margin-top:18px">Мои чаты</div>
+    <div class="chat-folders" aria-label="Папки чатов">
+      <button class="chat-folder active" data-chat-folder="all" onclick="filterChats('all')">Все</button>
+      <button class="chat-folder" data-chat-folder="direct" onclick="filterChats('direct')">Личные</button>
+      <button class="chat-folder" data-chat-folder="group" onclick="filterChats('group')">Группы</button>
+      <button class="chat-folder" data-chat-folder="channel" onclick="filterChats('channel')">Каналы</button>
+    </div>
     <div id="chatList">
       <div class="empty">Загружаем чаты...</div>
     </div>
@@ -567,8 +580,12 @@ button{cursor:pointer}
       <input id="nameInput" placeholder="Имя пользователя" disabled>
 
       <label class="settings-label">Описание профиля</label>
-      <textarea id="bioInput" maxlength="250"
-                placeholder="Расскажи о себе..."></textarea>
+      <textarea id="bioInput" maxlength="250" placeholder="Расскажи о себе..."></textarea>
+      <label class="settings-label">Статус</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input id="statusEmojiInput" class="status-emoji-input" maxlength="8" aria-label="Эмодзи статуса" value="💬">
+        <input id="statusTextInput" maxlength="80" placeholder="Например: На связи ✨" style="flex:1">
+      </div>
 
       <button class="primary" onclick="saveProfile()">Сохранить профиль</button>
       <p id="profileStatus" class="status"></p>
@@ -743,6 +760,7 @@ let currentChatPerson = null;
 let currentChatInfo = null;
 let currentChatRole = "member";
 let searchTimer = null;
+let activeChatFolder="all";
 
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 function cleanUsername(value){
@@ -873,7 +891,7 @@ async function enterApp(){
 
   const {data,error} = await db
     .from("profiles")
-    .select("username,avatar_url,bio,last_seen")
+    .select("username,avatar_url,bio,last_seen,status_text,status_emoji")
     .eq("id",currentUser.id)
     .maybeSingle();
 
@@ -887,6 +905,8 @@ async function enterApp(){
 
   document.getElementById("nameInput").value = currentUsername;
   document.getElementById("bioInput").value = data?.bio || "";
+  document.getElementById("statusEmojiInput").value = data?.status_emoji || "💬";
+  document.getElementById("statusTextInput").value = data?.status_text || "";
 
   document.getElementById("avatarPreview").src =
     data?.avatar_url || "https://placehold.co/120x120?text=ECHO";
@@ -1133,7 +1153,7 @@ async function runSearch(){
 
   if(type==="people"){
     const {data,error}=await db.from("profiles")
-      .select("id,username,avatar_url,bio,last_seen")
+      .select("id,username,avatar_url,bio,last_seen,status_text,status_emoji")
       .ilike("username","%"+term+"%").neq("id",currentUser.id).limit(20);
     if(error){results.textContent="Ошибка поиска: "+error.message;return;}
     if(!data?.length){results.textContent="Люди не найдены.";return;}
@@ -1189,7 +1209,7 @@ function makePersonItem(person){
 
   const preview = document.createElement("div");
   preview.className = "person-preview";
-  preview.textContent = person.bio || formatLastSeen(person.last_seen);
+  preview.textContent = person.status_text ? ((person.status_emoji||"💬")+" "+person.status_text) : (person.bio || formatLastSeen(person.last_seen));
 
   info.append(name,preview);
   item.append(avatar,info);
@@ -1257,7 +1277,7 @@ async function loadChats(){
         .neq("user_id",currentUser.id);
       if(!otherMembers || !otherMembers.length) continue;
       const {data:p} = await db.from("profiles")
-        .select("id,username,avatar_url,bio,last_seen")
+        .select("id,username,avatar_url,bio,last_seen,status_text,status_emoji")
         .eq("id",otherMembers[0].user_id).maybeSingle();
       if(!p) continue;
       person={...p,kind:"direct"};
@@ -1281,6 +1301,7 @@ async function loadChats(){
     const name=document.createElement("div"); name.className="person-name";
     name.textContent=conversation.kind==="direct"?"@"+person.username:
       (conversation.kind==="group"?"👥 ":"📢 ")+person.username;
+    item.dataset.chatKind=conversation.kind;
     const preview=document.createElement("div"); preview.className="person-preview";
     preview.textContent=last?(last.deleted_at?"Сообщение удалено":(last.sender_id===currentUser.id?"Вы: ":"")+last.content):
       (conversation.kind==="channel"?"Публикаций пока нет":"Начните общение");
@@ -1288,11 +1309,16 @@ async function loadChats(){
     time.textContent=last?formatTime(last.created_at):(conversation.kind==="channel"?(conversation.is_public?"Публичный":"Приватный"):"");
     info.append(name,preview); item.append(avatar,info,time);
     item.onclick=()=>openChat(member.conversation_id,person,conversation);
-    list.appendChild(item);
+    if(activeChatFolder==="all" || activeChatFolder===conversation.kind)list.appendChild(item);
   }
   if(!list.children.length){
-    list.innerHTML = '<div class="empty">Пока нет чатов.</div>';
+    list.innerHTML = '<div class="empty">В этой папке пока нет чатов.</div>';
   }
+}
+function filterChats(folder){
+  activeChatFolder=folder;
+  document.querySelectorAll("[data-chat-folder]").forEach(button=>button.classList.toggle("active",button.dataset.chatFolder===folder));
+  loadChats();
 }
 
 // ОТКРЫТИЕ ЧАТА
@@ -1319,7 +1345,7 @@ async function openChat(conversationId,person,conversation=null){
     person.avatar_url || "https://placehold.co/100x100?text=E";
 
   document.getElementById("chatSubtitle").textContent =
-    currentChatInfo.kind==="direct" ? (person.bio || formatLastSeen(person.last_seen)) : (currentChatInfo.description || (currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO"));
+    currentChatInfo.kind==="direct" ? (person.status_text ? ((person.status_emoji||"💬")+" "+person.status_text) : (person.bio || formatLastSeen(person.last_seen))) : (currentChatInfo.description || (currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO"));
   document.getElementById("callActions").classList.toggle("hidden",currentChatInfo.kind!=="direct");
 
   currentReplyTarget=null;document.getElementById("replyPreview").classList.add("hidden");
@@ -2330,6 +2356,9 @@ document.getElementById("callVolume").addEventListener("input",event=>{
 async function saveProfile(){
   const status = document.getElementById("profileStatus");
   const bio = document.getElementById("bioInput").value.trim();
+  const statusText=document.getElementById("statusTextInput").value.trim();
+  const statusEmoji=document.getElementById("statusEmojiInput").value.trim()||"💬";
+  if(statusText.length>80 || statusEmoji.length>8){status.textContent="Статус слишком длинный.";return;}
   const file = document.getElementById("avatarFile").files[0];
 
   status.textContent = "Сохраняем профиль...";
@@ -2369,7 +2398,7 @@ async function saveProfile(){
     avatarUrl = publicData.publicUrl;
   }
 
-  const updateData = {bio:bio};
+  const updateData = {bio:bio,status_text:statusText,status_emoji:statusEmoji};
   if(avatarUrl) updateData.avatar_url = avatarUrl;
 
   const {error} = await db
@@ -2388,6 +2417,7 @@ async function saveProfile(){
 
   document.getElementById("avatarFile").value = "";
   status.textContent = "Профиль сохранён! ❤️";
+  if(currentUser)await loadChats();
 }
 
 // СМЕНА ПАРОЛЯ
