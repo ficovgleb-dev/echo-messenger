@@ -29,6 +29,28 @@ body.dark{
   --border:#2c3b50;
   --soft:#263b59;
 }
+body.theme-ocean{--blue:#168aad;--soft:#e2f5fa}
+body.dark.theme-ocean{--soft:#16394a}
+body.theme-lavender{--blue:#7955d9;--soft:#f0eaff}
+body.dark.theme-lavender{--soft:#352a50}
+body.theme-emerald{--blue:#159b76;--soft:#e3f7ef}
+body.dark.theme-emerald{--soft:#173f35}
+body.theme-rose{--blue:#df5b83;--soft:#fff0f4}
+body.dark.theme-rose{--soft:#4b2938}
+.reply-preview{display:flex;align-items:center;gap:10px;padding:9px 14px;background:var(--soft);border-top:1px solid var(--border)}
+.reply-preview-main{min-width:0;flex:1}.reply-preview-title{font-size:11px;color:var(--blue);font-weight:800}.reply-preview-text{font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reply-preview button{border:0;background:transparent;color:var(--muted);font-size:20px}
+.message-quote{border-left:3px solid var(--blue);background:var(--soft);padding:7px 9px;border-radius:8px;margin-bottom:7px;cursor:pointer}
+.message-quote strong{display:block;color:var(--blue);font-size:11px;margin-bottom:3px}
+.message-quote span{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinned-bar{padding:9px 14px;background:var(--soft);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:9px;cursor:pointer}
+.pinned-bar strong{font-size:12px;color:var(--blue)}.pinned-bar span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.pinned-bar button{border:0;background:transparent;color:var(--muted);font-size:18px}
+.voice-speed{border:0;border-radius:9px;background:var(--soft);color:var(--blue);font-size:11px;font-weight:750;padding:5px 8px;margin-left:6px}
+.theme-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.theme-option{padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);display:flex;align-items:center;gap:9px;font-weight:700}
+.theme-dot{width:22px;height:22px;border-radius:50%;background:var(--theme-dot)}
+
 body{
   margin:0;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
@@ -581,6 +603,15 @@ button{cursor:pointer}
       <strong>Оформление</strong>
       <p class="status">Выбери внешний вид ECHO.</p>
       <button class="secondary" onclick="toggleTheme()">🌙 Сменить светлую / тёмную тему</button>
+      <strong style="display:block;margin-top:18px">Цветовая тема ECHO</strong>
+      <p class="status">Выбери фирменный цвет приложения.</p>
+      <div class="theme-picker">
+        <button class="theme-option" onclick="applyAppTheme('default')"><span class="theme-dot" style="--theme-dot:#3978e8"></span>Classic Blue</button>
+        <button class="theme-option" onclick="applyAppTheme('ocean')"><span class="theme-dot" style="--theme-dot:#168aad"></span>Ocean</button>
+        <button class="theme-option" onclick="applyAppTheme('lavender')"><span class="theme-dot" style="--theme-dot:#7955d9"></span>Lavender</button>
+        <button class="theme-option" onclick="applyAppTheme('emerald')"><span class="theme-dot" style="--theme-dot:#159b76"></span>Emerald</button>
+        <button class="theme-option" onclick="applyAppTheme('rose')"><span class="theme-dot" style="--theme-dot:#df5b83"></span>Rose</button>
+      </div>
     </div>
 
     <button class="danger" onclick="signOut()">Выйти из аккаунта</button>
@@ -638,7 +669,9 @@ button{cursor:pointer}
     <button class="icon-btn" onclick="manageConversation()" aria-label="Управление чатом">⋯</button>
   </header>
 
+  <div id="pinnedBar" class="pinned-bar hidden" onclick="jumpToPinnedMessage()"><strong>📌 Закреплено</strong><span id="pinnedText"></span><button onclick="event.stopPropagation();openPinnedMessages()" aria-label="Все закреплённые">⋯</button></div>
   <div id="messages" class="messages"></div>
+  <div id="replyPreview" class="reply-preview hidden"><div class="reply-preview-main"><div class="reply-preview-title">Ответ на сообщение</div><div id="replyPreviewText" class="reply-preview-text"></div></div><button onclick="cancelReply()" aria-label="Отменить ответ">×</button></div>
 
   <div class="message-compose">
     <select id="messageExpiry" class="message-expiry" title="Время жизни сообщения" aria-label="Время жизни сообщения"><option value="0">∞</option><option value="60">1 мин</option><option value="3600">1 час</option><option value="86400">24 ч</option></select>
@@ -690,6 +723,10 @@ let currentUsername = "";
 let currentConversation = null;
 let currentChatChannel = null;
 let currentReactionChannel = null;
+let currentPinnedChannel = null;
+let currentReplyTarget = null;
+let pinnedMessageRows = [];
+let currentMessageCache = new Map();
 let typingBroadcastAt=0;
 let typingStopTimer=null;
 let currentChatPerson = null;
@@ -1275,7 +1312,9 @@ async function openChat(conversationId,person,conversation=null){
     currentChatInfo.kind==="direct" ? (person.bio || formatLastSeen(person.last_seen)) : (currentChatInfo.description || (currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO"));
   document.getElementById("callActions").classList.toggle("hidden",currentChatInfo.kind!=="direct");
 
+  currentReplyTarget=null;document.getElementById("replyPreview").classList.add("hidden");
   await loadMessages();
+  await loadPinnedMessages();
   applyChatAppearance();
   if(currentChatInfo.kind==="direct")applyLocalChatState();
   else {const notice=document.getElementById("localChatNotice");if(notice)notice.remove();}
@@ -1286,6 +1325,8 @@ async function openChat(conversationId,person,conversation=null){
   }
 
   if(currentReactionChannel){await db.removeChannel(currentReactionChannel);currentReactionChannel=null;}
+  if(currentPinnedChannel){await db.removeChannel(currentPinnedChannel);currentPinnedChannel=null;}
+  currentPinnedChannel=db.channel("echo-pins-"+conversationId).on("postgres_changes",{event:"*",schema:"public",table:"pinned_messages",filter:"conversation_id=eq."+conversationId},()=>loadPinnedMessages()).subscribe();
   currentReactionChannel=db.channel("echo-reactions-"+conversationId).on("postgres_changes",{event:"*",schema:"public",table:"message_reactions",filter:"conversation_id=eq."+conversationId},payload=>{const target=payload.new?.message_id||payload.old?.message_id;const box=target?document.querySelector("[data-reactions-for=\""+target+"\"]"):null;if(target&&box)loadMessageReactions(target,box);}).subscribe();
   currentChatChannel = db
     .channel("echo-chat-"+conversationId)
@@ -1319,6 +1360,7 @@ async function loadMessages(){
   }
 
   box.innerHTML = "";
+  currentMessageCache=new Map((data||[]).map(message=>[message.id,message]));
   const clearedAt=localChatSetting("cleared")[currentConversation];
   const visibleData=clearedAt?data.filter(message=>message.created_at>clearedAt):data;
 
@@ -1341,6 +1383,8 @@ async function renderVoiceMessage(container,content){
   player.playsInline=true;
   player.setAttribute("aria-label","Голосовое сообщение");
   container.appendChild(player);
+  const speed=document.createElement("button");speed.className="voice-speed";speed.type="button";speed.textContent="1×";speed.title="Скорость воспроизведения";
+  const speeds=[1,1.5,2];let speedIndex=0;speed.onclick=()=>{speedIndex=(speedIndex+1)%speeds.length;player.playbackRate=speeds[speedIndex];speed.textContent=speeds[speedIndex]+"×";};container.appendChild(speed);
   let retrying=false;
   const setAudioSource=async()=>{
     const {data,error}=await db.storage.from("voice-messages").createSignedUrl(path,3600);
@@ -1402,9 +1446,18 @@ function addMessage(message,scroll=true){
   time.className = "message-time";
   time.textContent = formatTime(message.created_at);
 
+  if(message.reply_to_message_id){
+    const quote=document.createElement("div");quote.className="message-quote";
+    const parent=currentMessageCache.get(message.reply_to_message_id);
+    const who=parent?(parent.sender_id===currentUser.id?"Вы":(currentChatPerson?.username||"Собеседник")):"Ответ на сообщение";
+    const preview=parent?(isVoiceMessage(parent.content)?"Голосовое сообщение":parent.content):"Нажми, чтобы перейти к оригиналу";
+    quote.innerHTML="";const strong=document.createElement("strong");strong.textContent=who;const span=document.createElement("span");span.textContent=preview;quote.append(strong,span);quote.onclick=()=>jumpToMessage(message.reply_to_message_id);item.appendChild(quote);
+  }
   item.append(content,time);
   const reactions=document.createElement("div");reactions.className="message-reactions";reactions.dataset.reactionsFor=message.id;item.appendChild(reactions);loadMessageReactions(message.id,reactions);
   const tools=document.createElement("div");tools.className="message-tools";const react=document.createElement("button");react.textContent="☺ Реакция";react.onclick=()=>chooseReaction(message.id);tools.appendChild(react);
+  const reply=document.createElement("button");reply.textContent="↩ Ответить";reply.onclick=()=>setReplyTarget(message);tools.appendChild(reply);
+  const pin=document.createElement("button");pin.textContent="📌 Закрепить";pin.onclick=()=>togglePinnedMessage(message);tools.appendChild(pin);
   const favorite=document.createElement("button");favorite.textContent="☆ В избранное";favorite.onclick=()=>saveFavorite(message);tools.appendChild(favorite);item.appendChild(tools);
   if(message.sender_id===currentUser.id && !message.deleted_at){
     const actions=document.createElement("div"); actions.className="message-actions";
@@ -1413,7 +1466,7 @@ function addMessage(message,scroll=true){
     actions.append(remove); item.appendChild(actions);
   }
   box.appendChild(item);
-
+  currentMessageCache.set(message.id,message);
   if(scroll) box.scrollTop = box.scrollHeight;
 }
 
@@ -1721,6 +1774,32 @@ async function openFavoriteChat(item){
   await openChat(conversation.id,person,conversation);
   setTimeout(()=>{const el=document.querySelector('[data-message-id="'+item.message_id+'"]');if(el)el.scrollIntoView({behavior:"smooth",block:"center"});},350);
 }
+function setReplyTarget(message){currentReplyTarget=message;const preview=document.getElementById("replyPreview");document.getElementById("replyPreviewText").textContent=isVoiceMessage(message.content)?"🎙 Голосовое сообщение":(message.content||"Сообщение");preview.classList.remove("hidden");document.getElementById("messageInput").focus();}
+function cancelReply(){currentReplyTarget=null;document.getElementById("replyPreview").classList.add("hidden");}
+function jumpToMessage(id){const el=document.querySelector('[data-message-id="'+id+'"]');if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.classList.add("message-highlight");setTimeout(()=>el.classList.remove("message-highlight"),1400);}else alert("Исходное сообщение не найдено в загруженной переписке.");}
+async function loadPinnedMessages(){
+  if(!currentConversation)return;
+  const {data,error}=await db.from("pinned_messages").select("id,message_id,created_at").eq("conversation_id",currentConversation).order("created_at",{ascending:false});
+  if(error){console.warn("Pinned messages:",error.message);return;}
+  pinnedMessageRows=data||[];const bar=document.getElementById("pinnedBar");
+  if(!pinnedMessageRows.length){bar.classList.add("hidden");return;}
+  const first=pinnedMessageRows[0],message=currentMessageCache.get(first.message_id);
+  document.getElementById("pinnedText").textContent=message?(isVoiceMessage(message.content)?"Голосовое сообщение":message.content):"Закреплённое сообщение";
+  bar.classList.remove("hidden");
+}
+async function togglePinnedMessage(message){
+  const existing=pinnedMessageRows.find(row=>row.message_id===message.id);
+  if(existing){const {error}=await db.from("pinned_messages").delete().eq("id",existing.id);if(error)alert("Не удалось открепить: "+error.message);else await loadPinnedMessages();return;}
+  const {error}=await db.from("pinned_messages").insert({conversation_id:currentConversation,message_id:message.id,pinned_by:currentUser.id});
+  if(error)alert("Не удалось закрепить: "+error.message);else await loadPinnedMessages();
+}
+function jumpToPinnedMessage(){if(pinnedMessageRows[0])jumpToMessage(pinnedMessageRows[0].message_id);}
+function openPinnedMessages(){
+  if(!pinnedMessageRows.length)return;
+  const list=pinnedMessageRows.map((row,index)=>{const message=currentMessageCache.get(row.message_id);return (index+1)+". "+(message?(isVoiceMessage(message.content)?"Голосовое сообщение":message.content):"Сообщение");});
+  const chosen=prompt("Закреплённые сообщения:\n"+list.join("\n")+"\n\nВведи номер, чтобы перейти:");
+  const index=Number(chosen)-1;if(Number.isInteger(index)&&pinnedMessageRows[index])jumpToMessage(pinnedMessageRows[index].message_id);
+}
 function chatAppearanceStore(){try{return JSON.parse(localStorage.getItem("echo-chat-appearance-"+currentUser.id)||"{}");}catch(e){return {};}}
 function applyChatAppearance(){
   const setting=chatAppearanceStore()[currentConversation]||{};
@@ -1813,6 +1892,7 @@ async function sendMessage(){
       conversation_id:currentConversation,
       sender_id:currentUser.id,
       content:content,
+      reply_to_message_id:currentReplyTarget?.id||null,
       expires_at:(Number(document.getElementById("messageExpiry").value)>0?new Date(Date.now()+Number(document.getElementById("messageExpiry").value)*1000).toISOString():null)
     });
 
@@ -1824,6 +1904,7 @@ async function sendMessage(){
   }
 
   input.value = "";
+  cancelReply();
   document.getElementById("messageExpiry").value="0";
   status.textContent = "";
   input.focus();
@@ -1933,6 +2014,8 @@ async function uploadVoiceMessage(blob){
 async function closeChat(){
   if(voiceRecorder?.state==="recording")cancelVoiceRecording();
   if(currentReactionChannel){await db.removeChannel(currentReactionChannel);currentReactionChannel=null;}
+  if(currentPinnedChannel){await db.removeChannel(currentPinnedChannel);currentPinnedChannel=null;}
+  currentReplyTarget=null;document.getElementById("replyPreview").classList.add("hidden");document.getElementById("pinnedBar").classList.add("hidden");
   document.getElementById("typingIndicator").textContent="";
   if(currentChatChannel){
     await db.removeChannel(currentChatChannel);
@@ -2301,6 +2384,13 @@ function toggleTheme(){
     document.body.classList.contains("dark") ? "dark" : "light"
   );
 }
+function applyAppTheme(theme){
+  const allowed=["default","ocean","lavender","emerald","rose"];if(!allowed.includes(theme))theme="default";
+  document.body.classList.remove("theme-ocean","theme-lavender","theme-emerald","theme-rose");
+  if(theme!=="default")document.body.classList.add("theme-"+theme);
+  localStorage.setItem("echo-color-theme",theme);
+}
+applyAppTheme(localStorage.getItem("echo-color-theme")||"default");
 
 if(localStorage.getItem("echo-theme")==="dark"){
   document.body.classList.add("dark");
