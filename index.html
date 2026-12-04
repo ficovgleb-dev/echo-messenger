@@ -380,11 +380,22 @@ button{cursor:pointer}
 .message-compose{
   display:flex;
   gap:9px;
+  align-items:center;
   padding:12px;
   padding-bottom:calc(12px + env(safe-area-inset-bottom));
   background:var(--panel);
   border-top:1px solid var(--border);
 }
+.voice-btn,.voice-cancel-btn{
+  width:46px;height:46px;flex-shrink:0;border:0;border-radius:50%;
+  display:grid;place-items:center;background:var(--soft);color:var(--blue);
+  font-size:21px;font-weight:800;
+}
+.voice-btn.recording{background:#ffeded;color:#d93445;animation:voicePulse 1.2s infinite}
+.voice-cancel-btn{background:#fff0f0;color:#d93445;font-size:17px}
+@keyframes voicePulse{50%{box-shadow:0 0 0 7px #e0525220}}
+.message-body audio{display:block;width:min(260px,65vw);height:40px;margin:2px 0}
+.voice-recording-status{padding:0 14px 8px;color:#d93445;font-size:12px;font-weight:700}
 .message-compose input{
   flex:1;
   min-width:0;
@@ -594,8 +605,11 @@ button{cursor:pointer}
   <div class="message-compose">
     <input id="messageInput" placeholder="Сообщение..."
            onkeydown="if(event.key==='Enter')sendMessage()">
+    <button id="voiceCancelButton" class="voice-cancel-btn hidden" onclick="cancelVoiceRecording()" aria-label="Отменить запись" title="Отменить запись">✕</button>
+    <button id="voiceButton" class="voice-btn" onclick="toggleVoiceRecording()" aria-label="Записать голосовое сообщение" title="Записать голосовое сообщение">🎙</button>
     <button id="sendButton" class="send-btn" onclick="sendMessage()">➤</button>
   </div>
+  <p id="voiceRecordingStatus" class="voice-recording-status hidden" aria-live="polite"></p>
   <p id="messageStatus" class="status" style="padding:0 14px"></p>
 </section>
 
@@ -1262,6 +1276,16 @@ async function loadMessages(){
 }
 
 // ОТОБРАЖЕНИЕ СООБЩЕНИЯ
+function isVoiceMessage(content){return typeof content==="string" && content.startsWith("[[echo-voice:") && content.endsWith("]]");}
+async function renderVoiceMessage(container,content){
+  const path=content.slice(13,-2);
+  const player=document.createElement("audio");
+  player.controls=true;player.preload="metadata";player.setAttribute("aria-label","Голосовое сообщение");
+  container.appendChild(player);
+  const {data,error}=await db.storage.from("voice-messages").createSignedUrl(path,3600);
+  if(error || !data?.signedUrl){container.textContent="Голосовое сообщение недоступно";return;}
+  player.src=data.signedUrl;
+}
 function addMessage(message,scroll=true){
   const box = document.getElementById("messages");
   if(currentChatInfo?.kind==="direct"){
@@ -1283,7 +1307,9 @@ function addMessage(message,scroll=true){
 
   const content = document.createElement("div");
   content.className="message-body";
-  content.textContent = message.deleted_at ? "Сообщение удалено" : message.content;
+  const voiceMessage=!message.deleted_at && isVoiceMessage(message.content);
+  if(voiceMessage)renderVoiceMessage(content,message.content);
+  else content.textContent = message.deleted_at ? "Сообщение удалено" : message.content;
   if(message.deleted_at) item.classList.add("deleted");
 
   const time = document.createElement("div");
@@ -1293,9 +1319,9 @@ function addMessage(message,scroll=true){
   item.append(content,time);
   if(message.sender_id===currentUser.id && !message.deleted_at){
     const actions=document.createElement("div"); actions.className="message-actions";
-    const edit=document.createElement("button"); edit.textContent="Изменить"; edit.onclick=()=>editMessage(message);
+    if(!voiceMessage){const edit=document.createElement("button"); edit.textContent="Изменить"; edit.onclick=()=>editMessage(message);actions.append(edit);}
     const remove=document.createElement("button"); remove.textContent="Удалить"; remove.onclick=()=>deleteMessage(message);
-    actions.append(edit,remove); item.appendChild(actions);
+    actions.append(remove); item.appendChild(actions);
   }
   box.appendChild(item);
 
@@ -1586,8 +1612,94 @@ async function sendMessage(){
   input.focus();
 }
 
+// ГОЛОСОВЫЕ СООБЩЕНИЯ ECHO
+let voiceRecorder=null;
+let voiceStream=null;
+let voiceChunks=[];
+let voiceStartedAt=0;
+let voiceDiscardRecording=false;
+let voiceStopTimeout=null;
+function setVoiceRecordingUI(recording){
+  const button=document.getElementById("voiceButton");
+  const cancel=document.getElementById("voiceCancelButton");
+  const status=document.getElementById("voiceRecordingStatus");
+  button.classList.toggle("recording",recording);
+  button.textContent=recording?"■":"🎙";
+  button.title=recording?"Остановить и отправить":"Записать голосовое сообщение";
+  button.setAttribute("aria-label",button.title);
+  cancel.classList.toggle("hidden",!recording);
+  status.classList.toggle("hidden",!recording);
+  if(!recording)status.textContent="";
+}
+async function toggleVoiceRecording(){
+  if(voiceRecorder?.state==="recording"){voiceRecorder.stop();return;}
+  if(!currentUser || !currentConversation)return;
+  if(document.getElementById("messageInput").disabled || (currentChatInfo?.kind==="direct" && localChatSetting("blocked")[currentChatPerson?.id])){
+    alert("Отправка сообщений в этом чате недоступна.");return;
+  }
+  if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder){
+    alert("Запись голосовых сообщений не поддерживается этим браузером. Попробуй открыть Echo в Chrome или Safari по HTTPS.");return;
+  }
+  try{
+    voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const mimeCandidates=["audio/webm","audio/mp4","audio/ogg"];
+    const mimeType=mimeCandidates.find(type=>MediaRecorder.isTypeSupported(type));
+    voiceRecorder=mimeType?new MediaRecorder(voiceStream,{mimeType}):new MediaRecorder(voiceStream);
+    voiceChunks=[];voiceDiscardRecording=false;voiceStartedAt=Date.now();
+    voiceRecorder.ondataavailable=event=>{if(event.data?.size)voiceChunks.push(event.data);};
+    voiceRecorder.onstop=async()=>{
+      if(voiceStopTimeout)clearTimeout(voiceStopTimeout);
+      if(voiceStream)voiceStream.getTracks().forEach(track=>track.stop());
+      voiceStream=null;
+      setVoiceRecordingUI(false);
+      const chunks=voiceChunks;voiceChunks=[];
+      if(voiceDiscardRecording){voiceDiscardRecording=false;voiceRecorder=null;return;}
+      const blob=new Blob(chunks,{type:voiceRecorder?.mimeType||"audio/webm"});
+      voiceRecorder=null;
+      if(blob.size<1000){alert("Запись слишком короткая. Попробуй ещё раз.");return;}
+      if(blob.size>15*1024*1024){alert("Голосовое сообщение слишком большое. Максимум 15 МБ.");return;}
+      await uploadVoiceMessage(blob);
+    };
+    voiceRecorder.start(250);
+    setVoiceRecordingUI(true);
+    document.getElementById("voiceRecordingStatus").textContent="● Идёт запись… нажми ■, чтобы отправить";
+    voiceStopTimeout=setTimeout(()=>{if(voiceRecorder?.state==="recording")voiceRecorder.stop();},120000);
+  }catch(error){
+    console.error("Voice recording error:",error);
+    if(voiceStream)voiceStream.getTracks().forEach(track=>track.stop());
+    voiceStream=null;voiceRecorder=null;setVoiceRecordingUI(false);
+    alert("Не удалось включить микрофон. Разреши доступ к микрофону в браузере и попробуй снова.");
+  }
+}
+function cancelVoiceRecording(){
+  if(!voiceRecorder || voiceRecorder.state!=="recording")return;
+  voiceDiscardRecording=true;
+  voiceRecorder.stop();
+}
+async function uploadVoiceMessage(blob){
+  const status=document.getElementById("messageStatus");
+  const conversationId=currentConversation;
+  if(!conversationId || !currentUser)return;
+  status.textContent="Отправляем голосовое сообщение…";
+  const extension=blob.type.includes("mp4")?"m4a":blob.type.includes("ogg")?"ogg":"webm";
+  const path=conversationId+"/"+currentUser.id+"/"+crypto.randomUUID()+"."+extension;
+  const {error:uploadError}=await db.storage.from("voice-messages").upload(path,blob,{contentType:blob.type||"audio/webm",upsert:false});
+  if(uploadError){status.textContent="Не удалось загрузить аудио: "+uploadError.message;return;}
+  const {error}=await db.from("messages").insert({
+    conversation_id:conversationId,
+    sender_id:currentUser.id,
+    content:"[[echo-voice:"+path+"]]"
+  });
+  if(error){
+    status.textContent="Аудио загружено, но сообщение не отправлено: "+error.message;
+    await db.storage.from("voice-messages").remove([path]);
+    return;
+  }
+  status.textContent="";
+}
 // НАЗАД ИЗ ЧАТА
 async function closeChat(){
+  if(voiceRecorder?.state==="recording")cancelVoiceRecording();
   if(currentChatChannel){
     await db.removeChannel(currentChatChannel);
     currentChatChannel = null;
@@ -1911,6 +2023,7 @@ if(localStorage.getItem("echo-theme")==="dark"){
 // ВЫХОД
 async function signOut(){
   if(activeCall)finishCallUI("");
+  if(voiceRecorder?.state==="recording")cancelVoiceRecording();
   for(const channel of callChannels.values())await db.removeChannel(channel);
   callChannels.clear();
   callChannelReady.clear();
