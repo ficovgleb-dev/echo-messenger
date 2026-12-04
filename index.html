@@ -1596,7 +1596,7 @@ async function loadChats(){
     item.dataset.chatTimestamp=last?.created_at?String(new Date(last.created_at).getTime()):"0";
     item.dataset.chatSearch=(String(person.username||"")+" "+String(person.bio||"")+" "+String(conversation.title||"")+" "+String(last?.content||"")).toLocaleLowerCase();
     const preview=document.createElement("div"); preview.className="person-preview";
-    preview.textContent=last?(last.deleted_at?"Сообщение удалено":(last.sender_id===currentUser.id?"Вы: ":"")+(isVoiceMessage(last.content)?"🎙 Голосовое сообщение":(isStickerMessage(last.content)?"Стикер":last.content))):
+    preview.textContent=last?(last.deleted_at?"Сообщение удалено":(last.sender_id===currentUser.id?"Вы: ":"")+(isVoiceMessage(last.content)?"Голосовое":(isStickerMessage(last.content)?"Стикер":last.content))):
       (conversation.kind==="channel"?"Публикаций пока нет":"Начните общение");
     const time=document.createElement("div"); time.className="chat-time";
     time.textContent=last?formatTime(last.created_at):(conversation.kind==="channel"?(conversation.is_public?"Публичный":"Приватный"):"");
@@ -1788,7 +1788,7 @@ async function loadMessages(){
 }
 
 // ОТОБРАЖЕНИЕ СООБЩЕНИЯ
-function isVoiceMessage(content){return typeof content==="string" && content.startsWith("[[echo-voice:") && content.endsWith("]]");}
+function isVoiceMessage(content){return typeof content==="string" && /^\[\[\s*echo[-_]voice\s*:[\s\S]*\]\]$/i.test(content.trim());}
 async function renderVoiceMessage(container,content){
   const path=content.slice(13,-2);
   const player=document.createElement("audio");
