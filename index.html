@@ -1344,6 +1344,7 @@ async function manageConversation(){
     {icon:"♛",label:"Назначить администратора",sub:"Добавить администратора сообщества",action:"promote",disabled:!owner},
     {icon:"♙",label:"Снять права администратора",sub:"Вернуть роль обычного участника",action:"demote",disabled:!owner},
     {icon:"⇧",label:"Передать владение",sub:"Вы станете администратором",action:"transfer",disabled:!owner,danger:true},
+    ...(currentChatInfo.kind==="group" ? [{icon:"⌫",label:"Удалить группу у всех",sub:"Удалит группу, участников и всю переписку без передачи прав",action:"delete-group",disabled:!owner,danger:true}] : []),
     {icon:"↪",label:"Покинуть сообщество",sub:"Выйти из этой группы или канала",action:"leave",danger:true}
   ];
   showActionSheet(items,"Управление сообществом",currentChatRole==="owner"?"Владелец":admin?"Администратор":"Участник");
@@ -1384,6 +1385,16 @@ async function runCommunityAction(action){
     const {error}=await db.rpc("transfer_conversation_ownership",{p_conversation_id:currentConversation,p_new_owner_id:user.id});
     if(error){alert("Не удалось передать права: "+error.message);return;}
     currentChatRole="admin";alert("Права владельца переданы.");return;
+  }
+  if(action==="delete-group"){
+    if(!owner || currentChatInfo?.kind!=="group"){alert("Удалить группу может только её владелец.");return;}
+    const groupName=currentChatInfo.title || currentChatPerson?.username || "эту группу";
+    if(!confirm("Удалить группу «"+groupName+"» у ВСЕХ участников?\n\nБудут безвозвратно удалены группа, список участников и все сообщения. Передавать права не нужно."))return;
+    const {error}=await db.rpc("delete_group_for_everyone",{p_conversation_id:currentConversation});
+    if(error){alert("Не удалось удалить группу: "+error.message);return;}
+    alert("Группа удалена у всех участников.");
+    await closeChat();
+    return;
   }
   if(action==="leave"){
     const {error}=await db.rpc("remove_conversation_member",{p_conversation_id:currentConversation,p_user_id:currentUser.id});
