@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3978e8">
+<link rel="manifest" href="./manifest.webmanifest">
 <title>ECHO Messenger</title>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -458,6 +459,14 @@ button{cursor:pointer}
     </div>
 
     <div class="settings-card">
+      <strong>Push-уведомления</strong>
+      <p class="status">Добавь это устройство, чтобы получать уведомления о новых сообщениях ECHO, даже когда приложение свернуто или открыто другое приложение.</p>
+      <button id="pushEnableButton" class="secondary" onclick="enablePushNotifications()">🔔 Добавить Push-уведомления</button>
+      <button id="pushDisableButton" class="secondary hidden" onclick="disablePushNotifications()">Отключить Push-уведомления</button>
+      <p id="pushStatus" class="status" aria-live="polite">Проверяем поддержку уведомлений...</p>
+    </div>
+
+    <div class="settings-card">
       <strong>Оформление</strong>
       <p class="status">Выбери внешний вид ECHO.</p>
       <button class="secondary" onclick="toggleTheme()">🌙 Сменить светлую / тёмную тему</button>
@@ -506,6 +515,7 @@ button{cursor:pointer}
 <script>
 const SUPABASE_URL = "https://rxkujvqysxwgyitbagml.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Uu1FzB-fXf-S21igtoadSg_8mETH-Uw";
+const VAPID_PUBLIC_KEY = "PASTE_YOUR_VAPID_PUBLIC_KEY_HERE";
 
 const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
@@ -642,12 +652,133 @@ async function enterApp(){
     data?.avatar_url || "https://placehold.co/120x120?text=ECHO";
 
   await updateLastSeen();
+  await refreshPushStatus();
 
   if(window.lastSeenTimer) clearInterval(window.lastSeenTimer);
   window.lastSeenTimer = setInterval(updateLastSeen,60000);
 
   showTab("chats");
   await loadChats();
+}
+
+// PUSH-УВЕДОМЛЕНИЯ
+function urlBase64ToUint8Array(base64String){
+  const padding = "=".repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map(char => char.charCodeAt(0)));
+}
+
+function pushSupported(){
+  return "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    "Notification" in window &&
+    window.isSecureContext;
+}
+
+async function refreshPushStatus(){
+  const status = document.getElementById("pushStatus");
+  const enable = document.getElementById("pushEnableButton");
+  const disable = document.getElementById("pushDisableButton");
+  if(!status || !enable || !disable) return;
+
+  if(!pushSupported()){
+    status.textContent = "Этот браузер не поддерживает push-уведомления. На iPhone открой ECHO с иконки на экране Домой.";
+    enable.disabled = true;
+    return;
+  }
+
+  if(VAPID_PUBLIC_KEY === "PASTE_YOUR_VAPID_PUBLIC_KEY_HERE"){
+    status.textContent = "Почти готово: администратору нужно добавить публичный VAPID-ключ.";
+    enable.disabled = true;
+    return;
+  }
+
+  try{
+    const registration = await navigator.serviceWorker.getRegistration("./");
+    const subscription = registration ? await registration.pushManager.getSubscription() : null;
+    const active = !!subscription && Notification.permission === "granted";
+    enable.classList.toggle("hidden",active);
+    disable.classList.toggle("hidden",!active);
+    enable.disabled = false;
+    status.textContent = active
+      ? "Уведомления включены на этом устройстве."
+      : Notification.permission === "denied"
+        ? "Уведомления заблокированы в настройках браузера или устройства."
+        : "Уведомления выключены на этом устройстве.";
+  }catch(error){
+    status.textContent = "Не удалось проверить уведомления: " + error.message;
+  }
+}
+
+async function enablePushNotifications(){
+  const status = document.getElementById("pushStatus");
+  const enable = document.getElementById("pushEnableButton");
+  if(!currentUser) return;
+  if(!pushSupported()){
+    status.textContent = "Push-уведомления не поддерживаются в этом браузере.";
+    return;
+  }
+  if(VAPID_PUBLIC_KEY === "PASTE_YOUR_VAPID_PUBLIC_KEY_HERE"){
+    status.textContent = "Публичный VAPID-ключ ещё не настроен.";
+    return;
+  }
+
+  enable.disabled = true;
+  status.textContent = "Запрашиваем разрешение...";
+  try{
+    const permission = await Notification.requestPermission();
+    if(permission !== "granted"){
+      status.textContent = "Разрешение не предоставлено. Проверь настройки уведомлений устройства.";
+      return;
+    }
+
+    const registration = await navigator.serviceWorker.register("./sw.js", {scope:"./"});
+    await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if(!subscription){
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly:true,
+        applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+
+    const json = subscription.toJSON();
+    const {error} = await db.from("push_subscriptions").upsert({
+      user_id:currentUser.id,
+      endpoint:subscription.endpoint,
+      p256dh:json.keys?.p256dh,
+      auth:json.keys?.auth
+    },{onConflict:"endpoint"});
+    if(error) throw error;
+
+    status.textContent = "Уведомления включены на этом устройстве!";
+    await refreshPushStatus();
+  }catch(error){
+    console.error("Push subscription error:",error);
+    status.textContent = "Не удалось включить уведомления: " + error.message;
+  }finally{
+    enable.disabled = false;
+  }
+}
+
+async function disablePushNotifications(){
+  const status = document.getElementById("pushStatus");
+  try{
+    const registration = await navigator.serviceWorker.getRegistration("./");
+    const subscription = registration ? await registration.pushManager.getSubscription() : null;
+    if(subscription){
+      const endpoint = subscription.endpoint;
+      await subscription.unsubscribe();
+      const {error} = await db.from("push_subscriptions").delete()
+        .eq("user_id",currentUser.id).eq("endpoint",endpoint);
+      if(error) throw error;
+    }
+    status.textContent = "Уведомления отключены на этом устройстве.";
+    await refreshPushStatus();
+  }catch(error){
+    status.textContent = "Не удалось отключить уведомления: " + error.message;
+  }
 }
 
 // ПОСЛЕДНЕЕ ПОСЕЩЕНИЕ
