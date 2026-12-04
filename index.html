@@ -262,6 +262,8 @@ button{cursor:pointer}
 
 /* НАСТРОЙКИ */
 .settings-page{padding:20px}
+.settings-header{display:flex;align-items:center;gap:12px;margin:0 0 18px}
+.settings-back{border:0;background:var(--soft);color:var(--blue);border-radius:12px;padding:7px 12px;font-size:16px;font-weight:750;display:flex;align-items:center;gap:6px}
 .settings-title{
   font-size:23px;
   font-weight:800;
@@ -456,7 +458,10 @@ button{cursor:pointer}
 
   <!-- НАСТРОЙКИ -->
   <main id="settingsPage" class="settings-page hidden">
-    <div class="settings-title">Настройки</div>
+    <div class="settings-header">
+      <button class="settings-back" onclick="returnFromSettings()" aria-label="Вернуться назад">← Вернуться</button>
+      <div class="settings-title">Настройки</div>
+    </div>
 
     <div class="settings-card">
       <div class="profile-center">
@@ -915,6 +920,8 @@ async function updateLastSeen(){
 }
 
 // ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК
+let settingsReturnTab = "chats";
+
 function showTab(tab){
   document.getElementById("chatsPage").classList.toggle("hidden",tab!=="chats");
   document.getElementById("contactsPage").classList.toggle("hidden",tab!=="contacts");
@@ -944,11 +951,16 @@ function openCreateMenu(){
 }
 
 function openSettings(){
+  settingsReturnTab = document.getElementById("contactsPage").classList.contains("hidden") ? "chats" : "contacts";
   document.getElementById("chatsPage").classList.add("hidden");
   document.getElementById("contactsPage").classList.add("hidden");
   document.getElementById("searchPanel").classList.add("hidden");
   document.getElementById("settingsPage").classList.remove("hidden");
   document.getElementById("bottomNav").classList.add("hidden");
+}
+
+function returnFromSettings(){
+  showTab(settingsReturnTab);
 }
 
 // ПОИСК ПОЛЬЗОВАТЕЛЕЙ
