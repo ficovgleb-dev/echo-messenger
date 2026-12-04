@@ -202,6 +202,12 @@ button{cursor:pointer}
   padding:45px 15px;
 }
 .empty-icon{font-size:40px;margin-bottom:12px}
+.section-actions{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 14px}
+.section-actions button{border:0;border-radius:12px;padding:10px 12px;background:var(--soft);color:var(--blue);font-weight:700}
+.message-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:7px}
+.message-actions button{border:0;background:transparent;color:#3978e8;font-size:11px;padding:2px 4px}
+.message.deleted .message-body{font-style:italic;color:#8290a5}
+
 
 /* НИЖНЯЯ ПАНЕЛЬ */
 .bottom-nav{
@@ -412,6 +418,11 @@ button{cursor:pointer}
   <!-- ЧАТЫ -->
   <main id="chatsPage" class="content">
     <div class="section-heading">Мои чаты</div>
+    <div class="section-actions">
+      <button onclick="createCommunity('group')">＋ Создать группу</button>
+      <button onclick="createCommunity('channel')">＋ Создать канал</button>
+      <button onclick="discoverChannels()">⌕ Найти каналы</button>
+    </div>
     <div id="chatList">
       <div class="empty">Загружаем чаты...</div>
     </div>
@@ -500,6 +511,7 @@ button{cursor:pointer}
       <div id="chatTitle" class="chat-header-name">Чат</div>
       <div id="chatSubtitle" class="chat-header-status">ECHO</div>
     </div>
+    <button class="icon-btn" onclick="manageConversation()" aria-label="Управление чатом">⋯</button>
   </header>
 
   <div id="messages" class="messages"></div>
@@ -524,6 +536,7 @@ let currentUsername = "";
 let currentConversation = null;
 let currentChatChannel = null;
 let currentChatPerson = null;
+let currentChatInfo = null;
 let searchTimer = null;
 
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
@@ -943,86 +956,73 @@ async function loadChats(){
   }
 
   for(const member of members){
-    const {data:otherMembers} = await db
-      .from("conversation_members")
-      .select("user_id")
+    const {data:conversation} = await db.from("conversations")
+      .select("id,kind,title,description,avatar_url,is_public,created_by")
+      .eq("id",member.conversation_id).maybeSingle();
+    if(!conversation) continue;
+
+    let person;
+    if(conversation.kind==="direct"){
+      const {data:otherMembers} = await db.from("conversation_members")
+        .select("user_id").eq("conversation_id",member.conversation_id)
+        .neq("user_id",currentUser.id);
+      if(!otherMembers || !otherMembers.length) continue;
+      const {data:p} = await db.from("profiles")
+        .select("id,username,avatar_url,bio,last_seen")
+        .eq("id",otherMembers[0].user_id).maybeSingle();
+      if(!p) continue;
+      person={...p,kind:"direct"};
+    }else{
+      person={id:conversation.id,username:conversation.title || (conversation.kind==="group"?"Группа":"Канал"),
+        avatar_url:conversation.avatar_url,bio:conversation.description,kind:conversation.kind,
+        is_public:conversation.is_public,created_by:conversation.created_by};
+    }
+
+    const {data:lastMessages} = await db.from("messages")
+      .select("content,created_at,sender_id,deleted_at")
       .eq("conversation_id",member.conversation_id)
-      .neq("user_id",currentUser.id);
-
-    if(!otherMembers || !otherMembers.length) continue;
-
-    const otherId = otherMembers[0].user_id;
-
-    const {data:person} = await db
-      .from("profiles")
-      .select("id,username,avatar_url,bio,last_seen")
-      .eq("id",otherId)
-      .maybeSingle();
-
-    if(!person) continue;
-
-    const {data:lastMessages} = await db
-      .from("messages")
-      .select("content,created_at,sender_id")
-      .eq("conversation_id",member.conversation_id)
-      .order("created_at",{ascending:false})
-      .limit(1);
-
-    const last = lastMessages?.[0];
-
-    const item = document.createElement("div");
-    item.className = "chat-item";
-
-    const avatar = document.createElement("img");
-    avatar.className = "avatar";
-    avatar.src = person.avatar_url || "https://placehold.co/100x100?text=E";
-
-    const info = document.createElement("div");
-    info.className = "person-info";
-
-    const name = document.createElement("div");
-    name.className = "person-name";
-    name.textContent = "@"+person.username;
-
-    const preview = document.createElement("div");
-    preview.className = "person-preview";
-    preview.textContent = last
-      ? (last.sender_id===currentUser.id ? "Вы: " : "")+last.content
-      : "Начните общение";
-
-    const time = document.createElement("div");
-    time.className = "chat-time";
-    time.textContent = last ? formatTime(last.created_at) : "";
-
-    info.append(name,preview);
-    item.append(avatar,info,time);
-
-    item.onclick = ()=>openChat(member.conversation_id,person);
-
+      .order("created_at",{ascending:false}).limit(1);
+    const last=lastMessages?.[0];
+    const item=document.createElement("div");
+    item.className="chat-item";
+    const avatar=document.createElement("img");
+    avatar.className="avatar";
+    avatar.src=person.avatar_url || "https://placehold.co/100x100?text=E";
+    const info=document.createElement("div"); info.className="person-info";
+    const name=document.createElement("div"); name.className="person-name";
+    name.textContent=conversation.kind==="direct"?"@"+person.username:
+      (conversation.kind==="group"?"👥 ":"📢 ")+person.username;
+    const preview=document.createElement("div"); preview.className="person-preview";
+    preview.textContent=last?(last.deleted_at?"Сообщение удалено":(last.sender_id===currentUser.id?"Вы: ":"")+last.content):
+      (conversation.kind==="channel"?"Публикаций пока нет":"Начните общение");
+    const time=document.createElement("div"); time.className="chat-time";
+    time.textContent=last?formatTime(last.created_at):(conversation.kind==="channel"?(conversation.is_public?"Публичный":"Приватный"):"");
+    info.append(name,preview); item.append(avatar,info,time);
+    item.onclick=()=>openChat(member.conversation_id,person,conversation);
     list.appendChild(item);
   }
-
   if(!list.children.length){
     list.innerHTML = '<div class="empty">Пока нет чатов.</div>';
   }
 }
 
 // ОТКРЫТИЕ ЧАТА
-async function openChat(conversationId,person){
+async function openChat(conversationId,person,conversation=null){
   currentConversation = conversationId;
   currentChatPerson = person;
+  currentChatInfo = conversation || {kind:person.kind || "direct",title:person.username};
 
   document.getElementById("app").classList.add("hidden");
   document.getElementById("chatScreen").classList.remove("hidden");
 
   document.getElementById("chatTitle").textContent =
-    "@"+(person.username || "Пользователь");
+    currentChatInfo.kind==="direct" ? "@"+(person.username || "Пользователь") : (currentChatInfo.kind==="group"?"👥 ":"📢 ")+(currentChatInfo.title || person.username || "Сообщество");
 
   document.getElementById("chatAvatar").src =
     person.avatar_url || "https://placehold.co/100x100?text=E";
 
   document.getElementById("chatSubtitle").textContent =
-    person.bio || formatLastSeen(person.last_seen);
+    currentChatInfo.kind==="direct" ? (person.bio || formatLastSeen(person.last_seen)) : (currentChatInfo.description || (currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO"));
 
   await loadMessages();
 
@@ -1034,12 +1034,13 @@ async function openChat(conversationId,person){
   currentChatChannel = db
     .channel("echo-chat-"+conversationId)
     .on("postgres_changes",{
-      event:"INSERT",
+      event:"*",
       schema:"public",
       table:"messages",
       filter:"conversation_id=eq."+conversationId
     },payload=>{
-      addMessage(payload.new);
+      if(payload.eventType==="INSERT") addMessage(payload.new);
+      if(payload.eventType==="UPDATE") updateMessageView(payload.new);
     })
     .subscribe();
 }
@@ -1087,16 +1088,123 @@ function addMessage(message,scroll=true){
   item.dataset.messageId = message.id;
 
   const content = document.createElement("div");
-  content.textContent = message.content;
+  content.className="message-body";
+  content.textContent = message.deleted_at ? "Сообщение удалено" : message.content;
+  if(message.deleted_at) item.classList.add("deleted");
 
   const time = document.createElement("div");
   time.className = "message-time";
   time.textContent = formatTime(message.created_at);
 
   item.append(content,time);
+  if(message.sender_id===currentUser.id && !message.deleted_at){
+    const actions=document.createElement("div"); actions.className="message-actions";
+    const edit=document.createElement("button"); edit.textContent="Изменить"; edit.onclick=()=>editMessage(message);
+    const remove=document.createElement("button"); remove.textContent="Удалить"; remove.onclick=()=>deleteMessage(message);
+    actions.append(edit,remove); item.appendChild(actions);
+  }
   box.appendChild(item);
 
   if(scroll) box.scrollTop = box.scrollHeight;
+}
+
+// РЕДАКТИРОВАНИЕ И УДАЛЕНИЕ СООБЩЕНИЙ
+async function editMessage(message){
+  const next=prompt("Изменить сообщение:",message.content);
+  if(next===null) return;
+  const content=next.trim();
+  if(!content || content.length>5000){alert("Сообщение должно содержать от 1 до 5000 символов.");return;}
+  const {error}=await db.from("messages").update({content,edited_at:new Date().toISOString()})
+    .eq("id",message.id).eq("sender_id",currentUser.id);
+  if(error) alert("Не удалось изменить сообщение: "+error.message);
+}
+
+async function deleteMessage(message){
+  if(!confirm("Удалить это сообщение?")) return;
+  const {error}=await db.from("messages").update({content:"",deleted_at:new Date().toISOString()})
+    .eq("id",message.id).eq("sender_id",currentUser.id);
+  if(error) alert("Не удалось удалить сообщение: "+error.message);
+}
+
+function updateMessageView(message){
+  const item=document.querySelector('[data-message-id="'+message.id+'"]');
+  if(!item) return;
+  const body=item.querySelector(".message-body");
+  if(body) body.textContent=message.deleted_at?"Сообщение удалено":message.content;
+  item.classList.toggle("deleted",!!message.deleted_at);
+  const time=item.querySelector(".message-time");
+  if(time && message.edited_at && !message.deleted_at) time.textContent=formatTime(message.created_at)+" · изменено";
+  const actions=item.querySelector(".message-actions");
+  if(message.deleted_at && actions) actions.remove();
+}
+
+// СОЗДАНИЕ ГРУПП И КАНАЛОВ
+async function createCommunity(kind){
+  const title=prompt(kind==="group"?"Название группы:":"Название канала:");
+  if(title===null) return;
+  const description=prompt("Описание (необязательно):") || "";
+  let isPublic=false, memberIds=[];
+  if(kind==="channel"){
+    isPublic=(prompt("Сделать канал публичным? Напиши да или нет:","да")||"").trim().toLowerCase().startsWith("д");
+  }else{
+    const usernames=prompt("Имена участников через запятую (без @). Можно оставить пустым:","");
+    if(usernames && usernames.trim()){
+      for(const raw of usernames.split(",")){
+        const username=cleanUsername(raw);
+        if(!username) continue;
+        const {data,error}=await db.from("profiles").select("id").eq("username",username).maybeSingle();
+        if(error || !data){alert("Не найден пользователь @"+username);return;}
+        memberIds.push(data.id);
+      }
+    }
+  }
+  const {data,error}=await db.rpc("create_community_conversation",{
+    p_kind:kind,p_title:title.trim(),p_description:description,p_is_public:isPublic,p_member_ids:memberIds
+  });
+  if(error){alert("Не удалось создать: "+error.message);return;}
+  await loadChats();
+  const {data:conversation}=await db.from("conversations")
+    .select("id,kind,title,description,avatar_url,is_public,created_by").eq("id",data).single();
+  const person={id:data,username:conversation.title,avatar_url:conversation.avatar_url,bio:conversation.description,kind};
+  await openChat(data,person,conversation);
+}
+
+async function discoverChannels(){
+  const term=prompt("Название публичного канала (оставь пустым, чтобы показать все):","");
+  if(term===null) return;
+  let query=db.from("conversations").select("id,title,description,is_public")
+    .eq("kind","channel").eq("is_public",true).limit(30);
+  if(term.trim()) query=query.ilike("title","%"+term.trim()+"%");
+  const {data,error}=await query;
+  if(error){alert("Не удалось найти каналы: "+error.message);return;}
+  if(!data?.length){alert("Публичные каналы не найдены.");return;}
+  const choice=prompt("Каналы:\n"+data.map((c,i)=>(i+1)+". "+c.title+" — "+(c.description||"без описания")).join("\n")+"\n\nВведи номер канала для подписки:");
+  const selected=data[Number(choice)-1];
+  if(!selected) return;
+  const {error:joinError}=await db.from("conversation_members").insert({conversation_id:selected.id,user_id:currentUser.id});
+  if(joinError && !String(joinError.message).includes("duplicate")){alert("Не удалось подписаться: "+joinError.message);return;}
+  await loadChats();
+  const person={id:selected.id,username:selected.title,kind:"channel",bio:selected.description};
+  await openChat(selected.id,person,{...selected,kind:"channel"});
+}
+
+async function manageConversation(){
+  if(!currentChatInfo || currentChatInfo.kind==="direct") return;
+  const action=prompt("Управление сообществом:\n1 — добавить участника по имени\n2 — удалить участника по имени\n3 — выйти из сообщества");
+  if(action==="3"){
+    const {error}=await db.rpc("remove_conversation_member",{p_conversation_id:currentConversation,p_user_id:currentUser.id});
+    if(error){alert(error.message);return;} await closeChat(); return;
+  }
+  if(action!=="1" && action!=="2") return;
+  const username=cleanUsername(prompt("Имя пользователя:")||"");
+  if(!username) return;
+  const {data:user}=await db.from("profiles").select("id").eq("username",username).maybeSingle();
+  if(!user){alert("Пользователь не найден.");return;}
+  const rpc=action==="1"?"add_conversation_member":"remove_conversation_member";
+  const args=action==="1"?{p_conversation_id:currentConversation,p_user_id:user.id}:{p_conversation_id:currentConversation,p_user_id:user.id};
+  const {error}=await db.rpc(rpc,args);
+  if(error) alert("Не удалось выполнить действие: "+error.message);
+  else alert("Готово!");
 }
 
 // ОТПРАВКА СООБЩЕНИЯ
@@ -1138,8 +1246,9 @@ async function closeChat(){
 
   currentConversation = null;
   currentChatPerson = null;
+  currentChatInfo = null;
 
-  document.getElementById("chatScreen").classList.add("hidden");
+  document.getElementById("chatScreen".classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
 
   await loadChats();
