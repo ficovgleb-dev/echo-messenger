@@ -2050,7 +2050,7 @@ async function closeChat(){
   if(voiceRecorder?.state==="recording")cancelVoiceRecording();
   if(currentReactionChannel){await db.removeChannel(currentReactionChannel);currentReactionChannel=null;}
   if(currentPinnedChannel){await db.removeChannel(currentPinnedChannel);currentPinnedChannel=null;}
-  currentReplyTarget=null;document.getElementById("replyPreview").classList.add("hidden");document.getElementById("pinnedBar").classList.add("hidden");
+  currentReplyTarget=null;document.getElementById("replyPreview").classList.add("hidden");document.getElementById("pinnedBar").classList.add("hidden");document.getElementById("stickerPicker").classList.add("hidden");
   document.getElementById("typingIndicator").textContent="";
   if(currentChatChannel){
     await db.removeChannel(currentChatChannel);
