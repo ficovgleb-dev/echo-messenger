@@ -1913,6 +1913,7 @@ async function signOut(){
   if(activeCall)finishCallUI("");
   for(const channel of callChannels.values())await db.removeChannel(channel);
   callChannels.clear();
+  callChannelReady.clear();
   if(currentChatChannel){
     await db.removeChannel(currentChatChannel);
     currentChatChannel = null;
