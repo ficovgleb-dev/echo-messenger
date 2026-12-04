@@ -1056,7 +1056,7 @@ function openCreateMenu(){
 }
 
 function openSettings(){
-  settingsReturnTab = document.getElementById("contactsPage").classList.contains("hidden") ? "chats" : "contacts";
+  settingsReturnTab = !document.getElementById("favoritesPage").classList.contains("hidden") ? "favorites" : (!document.getElementById("contactsPage").classList.contains("hidden") ? "contacts" : "chats");
   document.getElementById("chatsPage").classList.add("hidden");
   document.getElementById("contactsPage").classList.add("hidden");
   document.getElementById("favoritesPage").classList.add("hidden");
@@ -1682,9 +1682,10 @@ async function loadMessageReactions(messageId,container){
 }
 function chooseReaction(messageId){const choice=prompt("Выбери реакцию:\n"+reactionChoices.join("   "));if(choice&&reactionChoices.includes(choice.trim()))toggleMessageReaction(messageId,choice.trim());}
 async function toggleMessageReaction(messageId,emoji){
-  const {data:existing,error:readError}=await db.from("message_reactions").select("id").eq("message_id",messageId).eq("user_id",currentUser.id).maybeSingle();
+  const {data:existing,error:readError}=await db.from("message_reactions").select("id,emoji").eq("message_id",messageId).eq("user_id",currentUser.id).maybeSingle();
   if(readError){alert("Не удалось загрузить реакцию: "+readError.message);return;}
-  if(existing){const {error}=await db.from("message_reactions").delete().eq("id",existing.id);if(error)alert("Не удалось убрать реакцию: "+error.message);}
+  if(existing&&existing.emoji===emoji){const {error}=await db.from("message_reactions").delete().eq("id",existing.id);if(error)alert("Не удалось убрать реакцию: "+error.message);}
+  else if(existing){const {error}=await db.from("message_reactions").update({emoji}).eq("id",existing.id);if(error)alert("Не удалось изменить реакцию: "+error.message);}
   else{const {error}=await db.from("message_reactions").insert({message_id:messageId,conversation_id:currentConversation,user_id:currentUser.id,emoji});if(error)alert("Не удалось поставить реакцию: "+error.message);}
 }
 async function saveFavorite(message){
