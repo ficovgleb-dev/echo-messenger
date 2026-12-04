@@ -1745,9 +1745,20 @@ let activeCall = null;
 let queuedIceCandidates = [];
 let callMuted = false;
 let callCameraOff = false;
+let callDurationTimer = null;
+let callTimeoutTimer = null;
+let callStartedAt = null;
 const callIceServers = [{urls:"stun:stun.l.google.com:19302"}];
 
-function callPeerName(){return currentChatPerson?.username ? "@"+currentChatPerson.username : "Пользователь";}
+function callPeerName(){return activeCall?.remoteUsername ? "@"+activeCall.remoteUsername : (currentChatPerson?.username ? "@"+currentChatPerson.username : "Пользователь");}
+function setCallStatus(message){const el=document.getElementById("callStatus");if(el)el.textContent=message;}
+function startCallDuration(){
+  if(callDurationTimer)clearInterval(callDurationTimer);
+  if(callTimeoutTimer)clearTimeout(callTimeoutTimer);
+  callStartedAt=Date.now();
+  const update=()=>{if(!activeCall || !callStartedAt)return;const total=Math.floor((Date.now()-callStartedAt)/1000);setCallStatus("На связи · "+String(Math.floor(total/60)).padStart(2,"0")+":"+String(total%60).padStart(2,"0"));};
+  update();callDurationTimer=setInterval(update,1000);
+}
 function callSignalChannel(conversationId){return callChannels.get(conversationId);}
 async function waitForCallChannel(conversationId){
   let channel=callSignalChannel(conversationId);
@@ -1793,7 +1804,8 @@ function updateCallLayout(){
   document.getElementById("callAudioAvatar").classList.toggle("hidden",video);
   document.getElementById("callVolumeControl").classList.remove("hidden");
   document.getElementById("cameraCallButton").classList.toggle("hidden",!video);
-  document.getElementById("callTitle").textContent=(video?"Видеозвонок":"Аудиозвонок")+" · "+callPeerName();
+  document.getElementById("callAudioAvatar").textContent=(activeCall?.remoteUsername||"E").slice(0,1).toUpperCase();
+  if(activeCall && !activeCall.incoming)document.getElementById("callTitle").textContent=(video?"Видеозвонок":"Аудиозвонок")+" · "+callPeerName();
 }
 function setCallControls(incoming){
   document.getElementById("incomingCallControls").classList.toggle("hidden",!incoming);
@@ -1833,14 +1845,17 @@ async function handleCallSignal(signal){
     const remoteId=members?.[0]?.user_id;
     if(!remoteId)return;
     const {data:profile}=await db.from("profiles").select("username").eq("id",remoteId).maybeSingle();
-    activeCall={conversationId:signal.conversationId,remoteUserId:remoteId,callId:signal.callId,kind:signal.data?.kind||"audio",initiator:false,peer:null,stream:null};
-    showCallOverlay("Входящий "+(activeCall.kind==="video"?"видеозвонок":"аудиозвонок"),"Звонит "+(profile?.username?"@"+profile.username:"пользователь"));
+    activeCall={conversationId:signal.conversationId,remoteUserId:remoteId,remoteUsername:profile?.username||"",callId:signal.callId,kind:signal.data?.kind||"audio",initiator:false,incoming:true,peer:null,stream:null};
+    showCallOverlay("Входящий "+(activeCall.kind==="video"?"видеозвонок":"аудиозвонок"),"Звонит "+callPeerName());
     setCallControls(true);
+    if(navigator.vibrate)navigator.vibrate([250,150,250]);
+    if(callTimeoutTimer)clearTimeout(callTimeoutTimer);
+    callTimeoutTimer=setTimeout(()=>{if(activeCall?.callId===signal.callId && !activeCall.stream){sendCallSignal("declined").catch(()=>{});finishCallUI("Нет ответа");}},45000);
     return;
   }
   if(!activeCall || signal.callId!==activeCall.callId || signal.conversationId!==activeCall.conversationId)return;
   try{
-    if(signal.type==="accepted" && activeCall.initiator){await createCallOffer();return;}
+    if(signal.type==="accepted" && activeCall.initiator){if(callTimeoutTimer)clearTimeout(callTimeoutTimer);await createCallOffer();return;}
     if(signal.type==="declined" || signal.type==="ended"){finishCallUI(signal.type==="declined"?"Звонок отклонён":"Звонок завершён");return;}
     if(signal.type==="offer" && !activeCall.initiator){
       await activeCall.peer.setRemoteDescription(new RTCSessionDescription(signal.data.description));
@@ -1865,23 +1880,27 @@ async function startCall(kind){
   const {data:members}=await db.from("conversation_members").select("user_id").eq("conversation_id",currentConversation).neq("user_id",currentUser.id);
   const remoteUserId=members?.[0]?.user_id;
   if(!remoteUserId){alert("Не удалось найти собеседника.");return;}
-  activeCall={conversationId:currentConversation,remoteUserId,callId:crypto.randomUUID(),kind,initiator:true,peer:null,stream:null};
+  activeCall={conversationId:currentConversation,remoteUserId,remoteUsername:currentChatPerson?.username||"",callId:crypto.randomUUID(),kind,initiator:true,incoming:false,peer:null,stream:null};
   try{
     activeCall.stream=await navigator.mediaDevices.getUserMedia({audio:true,video:kind==="video"});
     showCallOverlay(kind==="video"?"Видеозвонок":"Аудиозвонок","Вызов "+callPeerName()+"…");
     setCallControls(false);attachLocalCallStream();
     await sendCallSignal("invite",{kind});
+    if(callTimeoutTimer)clearTimeout(callTimeoutTimer);
+    const callId=activeCall.callId;
+    callTimeoutTimer=setTimeout(()=>{if(activeCall?.callId===callId && !callStartedAt){sendCallSignal("ended").catch(()=>{});finishCallUI("Нет ответа");}},45000);
   }catch(error){console.error(error);finishCallUI("Не удалось начать звонок. Проверь разрешение на микрофон и камеру.");}
 }
 async function acceptCall(){
   if(!activeCall || activeCall.initiator)return;
   try{
+    if(callTimeoutTimer)clearTimeout(callTimeoutTimer);
     activeCall.stream=await navigator.mediaDevices.getUserMedia({audio:true,video:activeCall.kind==="video"});
     activeCall.peer=createCallPeer();
     attachLocalCallStream();
     setCallControls(false);
     updateCallLayout();
-    document.getElementById("callStatus").textContent="Подключаемся…";
+    setCallStatus("Подключаемся…");
     await sendCallSignal("accepted");
   }catch(error){console.error(error);finishCallUI("Нет доступа к микрофону или камере.");}
 }
@@ -1890,7 +1909,7 @@ async function createCallOffer(){
   const offer=await activeCall.peer.createOffer();
   await activeCall.peer.setLocalDescription(offer);
   await sendCallSignal("offer",{description:activeCall.peer.localDescription});
-  document.getElementById("callStatus").textContent="Ожидаем подключения…";
+  setCallStatus("Ожидаем подключения…");
 }
 function createCallPeer(){
   const peer=new RTCPeerConnection({iceServers:callIceServers});
@@ -1903,11 +1922,12 @@ function createCallPeer(){
     if(activeCall.kind==="video"){video.srcObject=stream;video.classList.remove("hidden");audio.srcObject=null;}
     else{audio.srcObject=stream;video.srcObject=null;video.classList.add("hidden");}
     const playback=activeCall.kind==="video"?video:audio;if(playback){playback.volume=Number(document.getElementById("callVolume").value||1);playback.play?.().catch(()=>{});}
-    document.getElementById("callStatus").textContent="На связи";
+    startCallDuration();
   };
   peer.onconnectionstatechange=()=>{
-    if(peer.connectionState==="connected")document.getElementById("callStatus").textContent="На связи";
-    if(["failed","disconnected","closed"].includes(peer.connectionState) && activeCall)document.getElementById("callStatus").textContent="Соединение прервано…";
+    if(peer.connectionState==="connected")startCallDuration();
+    if(peer.connectionState==="disconnected" && activeCall)setCallStatus("Связь прервалась, переподключаемся…");
+    if(peer.connectionState==="failed" && activeCall)finishCallUI("Не удалось установить соединение");
   };
   return peer;
 }
@@ -1938,6 +1958,9 @@ async function endCall(){
   finishCallUI("Звонок завершён");
 }
 function finishCallUI(message){
+  if(callDurationTimer){clearInterval(callDurationTimer);callDurationTimer=null;}
+  if(callTimeoutTimer){clearTimeout(callTimeoutTimer);callTimeoutTimer=null;}
+  callStartedAt=null;
   const old=activeCall;activeCall=null;queuedIceCandidates=[];callMuted=false;callCameraOff=false;
   if(old?.peer){old.peer.ontrack=null;old.peer.close();}
   if(old?.stream)old.stream.getTracks().forEach(track=>track.stop());
@@ -1950,7 +1973,7 @@ function finishCallUI(message){
   document.getElementById("cameraCallButton").classList.remove("active");
   setCallControls(false);document.getElementById("callTitle").textContent="Звонок ECHO";
   document.getElementById("callStatus").textContent=message;
-  if(message) setTimeout(()=>document.getElementById("callOverlay").classList.add("hidden"),1400);
+  if(message) setTimeout(()=>document.getElementById("callOverlay").classList.add("hidden"),1800);
   else document.getElementById("callOverlay").classList.add("hidden");
 }
 
