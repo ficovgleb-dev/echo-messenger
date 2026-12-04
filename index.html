@@ -852,6 +852,7 @@ async function enterApp(){
 
   showTab("chats");
   await loadChats();
+  await loadStories();
   await setupCallListeners();
 }
 
@@ -1288,7 +1289,7 @@ async function openChat(conversationId,person,conversation=null){
   currentReactionChannel=db.channel("echo-reactions-"+conversationId).on("postgres_changes",{event:"*",schema:"public",table:"message_reactions",filter:"conversation_id=eq."+conversationId},payload=>{const target=payload.new?.message_id||payload.old?.message_id;const box=target?document.querySelector("[data-reactions-for=\""+target+"\"]"):null;if(target&&box)loadMessageReactions(target,box);}).subscribe();
   currentChatChannel = db
     .channel("echo-chat-"+conversationId)
-    .on("broadcast",{event:"typing"},({payload})=>{if(payload?.user_id===currentUser.id)return;const indicator=document.getElementById("typingIndicator");if(indicator){indicator.textContent=(payload?.username||"Собеседник")+" печатает…";clearTimeout(window.echoTypingClear);window.echoTypingClear=setTimeout(()=>{if(indicator)indicator.textContent="";},2400);}})
+    .on("broadcast",{event:"typing"},({payload})=>{if(payload?.user_id===currentUser.id)return;const indicator=document.getElementById("typingIndicator");if(indicator){if(!payload?.username){indicator.textContent="";return;}indicator.textContent=payload.username+" печатает…";clearTimeout(window.echoTypingClear);window.echoTypingClear=setTimeout(()=>{if(indicator)indicator.textContent="";},2400);}})
     .on("postgres_changes",{
       event:"*",
       schema:"public",
@@ -1371,6 +1372,7 @@ async function renderVoiceMessage(container,content){
   }
 }
 function addMessage(message,scroll=true){
+  if(message.expires_at && new Date(message.expires_at).getTime()<=Date.now())return;
   const box = document.getElementById("messages");
   if(currentChatInfo?.kind==="direct"){
     const clearedAt=localChatSetting("cleared")[currentConversation];
@@ -1685,22 +1687,24 @@ async function toggleMessageReaction(messageId,emoji){
   if(existing){const {error}=await db.from("message_reactions").delete().eq("id",existing.id);if(error)alert("Не удалось убрать реакцию: "+error.message);}
   else{const {error}=await db.from("message_reactions").insert({message_id:messageId,conversation_id:currentConversation,user_id:currentUser.id,emoji});if(error)alert("Не удалось поставить реакцию: "+error.message);}
 }
-function favoriteStore(){try{return JSON.parse(localStorage.getItem("echo-favorites-"+currentUser.id)||"[]");}catch(e){return [];}}
-function saveFavorite(message){
-  const items=favoriteStore();if(items.some(x=>x.id===message.id)){alert("Это сообщение уже в Избранном.");return;}
-  items.unshift({id:message.id,conversation_id:message.conversation_id||currentConversation,content:message.content,created_at:message.created_at,sender_id:message.sender_id});
-  localStorage.setItem("echo-favorites-"+currentUser.id,JSON.stringify(items));alert("Сохранено в Избранное ⭐");
+async function saveFavorite(message){
+  const {error}=await db.from("echo_favorites").insert({user_id:currentUser.id,message_id:message.id,conversation_id:message.conversation_id||currentConversation,content_snapshot:message.content||""});
+  if(error){if(String(error.code)==="23505")alert("Это сообщение уже в Избранном.");else alert("Не удалось сохранить: "+error.message);return;}
+  alert("Сохранено в Избранное ⭐");
 }
-function loadFavorites(){
-  const box=document.getElementById("favoritesList");if(!box)return;const items=favoriteStore();box.innerHTML="";
-  if(!items.length){box.innerHTML='<div class="empty"><div class="empty-icon">⭐</div>Здесь будут важные сообщения.<br>Нажми «В избранное» под сообщением.</div>';return;}
+async function loadFavorites(){
+  const box=document.getElementById("favoritesList");if(!box)return;box.innerHTML='<div class="empty">Загружаем…</div>';
+  const {data:items,error}=await db.from("echo_favorites").select("id,message_id,conversation_id,content_snapshot,created_at").eq("user_id",currentUser.id).order("created_at",{ascending:false});
+  box.innerHTML="";
+  if(error){box.textContent="Не удалось загрузить Избранное: "+error.message;return;}
+  if(!items?.length){box.innerHTML='<div class="empty"><div class="empty-icon">⭐</div>Здесь будут важные сообщения.<br>Нажми «В избранное» под сообщением.</div>';return;}
   items.forEach(item=>{
     const card=document.createElement("div");card.className="fav-item";const body=document.createElement("div");
-    body.textContent=item.content.startsWith("[[echo-voice:")?"🎙 Голосовое сообщение":item.content;
+    body.textContent=item.content_snapshot.startsWith("[[echo-voice:")?"🎙 Голосовое сообщение":item.content_snapshot;
     const date=document.createElement("div");date.className="status";date.textContent=new Date(item.created_at).toLocaleString("ru-RU");
     const actions=document.createElement("div");actions.className="fav-actions";
     const open=document.createElement("button");open.textContent="Открыть чат";open.onclick=()=>openFavoriteChat(item);
-    const remove=document.createElement("button");remove.textContent="Убрать";remove.onclick=()=>{localStorage.setItem("echo-favorites-"+currentUser.id,JSON.stringify(favoriteStore().filter(x=>x.id!==item.id)));loadFavorites();};
+    const remove=document.createElement("button");remove.textContent="Убрать";remove.onclick=async()=>{const {error}=await db.from("echo_favorites").delete().eq("id",item.id);if(error)alert("Не удалось убрать: "+error.message);else loadFavorites();};
     actions.append(open,remove);card.append(body,date,actions);box.appendChild(card);
   });
 }
@@ -1714,7 +1718,7 @@ async function openFavoriteChat(item){
     if(!profile){alert("Не удалось найти собеседника.");return;}person={...profile,kind:"direct"};
   }else person={id:conversation.id,username:conversation.title,avatar_url:conversation.avatar_url,bio:conversation.description,kind:conversation.kind};
   await openChat(conversation.id,person,conversation);
-  setTimeout(()=>{const el=document.querySelector('[data-message-id="'+item.id+'"]');if(el)el.scrollIntoView({behavior:"smooth",block:"center"});},350);
+  setTimeout(()=>{const el=document.querySelector('[data-message-id="'+item.message_id+'"]');if(el)el.scrollIntoView({behavior:"smooth",block:"center"});},350);
 }
 function chatAppearanceStore(){try{return JSON.parse(localStorage.getItem("echo-chat-appearance-"+currentUser.id)||"{}");}catch(e){return {};}}
 function applyChatAppearance(){
@@ -1927,6 +1931,8 @@ async function uploadVoiceMessage(blob){
 // НАЗАД ИЗ ЧАТА
 async function closeChat(){
   if(voiceRecorder?.state==="recording")cancelVoiceRecording();
+  if(currentReactionChannel){await db.removeChannel(currentReactionChannel);currentReactionChannel=null;}
+  document.getElementById("typingIndicator").textContent="";
   if(currentChatChannel){
     await db.removeChannel(currentChatChannel);
     currentChatChannel = null;
