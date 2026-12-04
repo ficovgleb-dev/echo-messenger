@@ -618,66 +618,80 @@ function formatTime(value){
   });
 }
 
-// РЕГИСТРАЦИЯ
+// РЕГИСТРАЦИЯ И ВХОД
+let authBusy = false;
+function setAuthBusy(busy,message){
+  authBusy=busy;
+  const buttons=document.querySelectorAll("#authScreen button");
+  buttons.forEach(button=>{button.disabled=busy;button.style.opacity=busy?".65":"";});
+  if(message) showStatus("authStatus",message);
+}
+function authUsernameIsValid(username){
+  return /^[a-z0-9_]{3,20}$/.test(username);
+}
 async function signUp(){
-  const username = cleanUsername(document.getElementById("username").value);
-  const password = document.getElementById("password").value;
-
-  if(username.length < 3){
-    showStatus("authStatus","Имя должно содержать минимум 3 символа.");
+  if(authBusy)return;
+  const username=cleanUsername(document.getElementById("username").value);
+  const password=document.getElementById("password").value;
+  if(!authUsernameIsValid(username)){
+    showStatus("authStatus","Имя: 3–20 символов, только латинские буквы, цифры и _.");
     return;
   }
-
-  if(password.length < 6){
+  if(password.length<6){
     showStatus("authStatus","Пароль должен содержать минимум 6 символов.");
     return;
   }
-
-  showStatus("authStatus","Создаём аккаунт...");
-
-  const {data,error} = await db.auth.signUp({
-    email:username+"@echo.invalid",
-    password:password,
-    options:{data:{username:username}}
-  });
-
-  if(error){
-    showStatus("authStatus",error.message);
-    return;
-  }
-
-  if(data.user && data.session){
-    currentUser = data.user;
-    await enterApp();
-  }else{
-    showStatus("authStatus","Аккаунт создан. Теперь войди.");
+  setAuthBusy(true,"Создаём аккаунт...");
+  try{
+    const {data,error}=await db.auth.signUp({
+      email:username+"@echo.invalid",
+      password,
+      options:{data:{username}}
+    });
+    if(error) throw error;
+    if(data.user && data.session){
+      currentUser=data.user;
+      await enterApp();
+    }else{
+      showStatus("authStatus","Аккаунт создан. Если подтверждение включено, войди после подтверждения почты. Для ECHO-имени обычно можно сразу нажать «Войти».");
+    }
+  }catch(error){
+    console.error("ECHO sign up failed:",error);
+    showStatus("authStatus","Не удалось создать аккаунт: "+(error?.message||"неизвестная ошибка"));
+  }finally{
+    setAuthBusy(false);
   }
 }
 
 // ВХОД
 async function signIn(){
-  const username = cleanUsername(document.getElementById("username").value);
-  const password = document.getElementById("password").value;
-
-  if(!username || !password){
-    showStatus("authStatus","Введи имя и пароль.");
+  if(authBusy)return;
+  const username=cleanUsername(document.getElementById("username").value);
+  const password=document.getElementById("password").value;
+  if(!authUsernameIsValid(username)){
+    showStatus("authStatus","Проверь имя: 3–20 символов, латинские буквы, цифры и _.");
     return;
   }
-
-  showStatus("authStatus","Входим...");
-
-  const {data,error} = await db.auth.signInWithPassword({
-    email:username+"@echo.invalid",
-    password:password
-  });
-
-  if(error){
-    showStatus("authStatus","Ошибка входа: "+error.message);
+  if(!password){
+    showStatus("authStatus","Введи пароль.");
     return;
   }
-
-  currentUser = data.user;
-  await enterApp();
+  setAuthBusy(true,"Входим...");
+  try{
+    const {data,error}=await db.auth.signInWithPassword({
+      email:username+"@echo.invalid",
+      password
+    });
+    if(error) throw error;
+    if(!data.user) throw new Error("Сервис не вернул данные аккаунта.");
+    currentUser=data.user;
+    await enterApp();
+  }catch(error){
+    console.error("ECHO sign in failed:",error);
+    showStatus("authStatus","Не удалось войти: "+(error?.message||"неизвестная ошибка"));
+  }finally{
+    setAuthBusy(false);
+  }
 }
 
 // ВОССТАНОВЛЕНИЕ СЕССИИ
