@@ -757,6 +757,12 @@ textarea{white-space:pre-wrap;overflow-wrap:anywhere}
 .story-viewer-close{top:18px;right:18px;background:rgba(255,255,255,.16);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.16);box-shadow:0 4px 18px rgba(0,0,0,.2)}
 @media(max-width:480px){.story-viewer{padding:8px}.story-viewer-inner{width:100%;height:94dvh;border-radius:26px}#storyViewerMedia{padding:76px 8px 88px}.story-viewer-media{width:min(82vw,58dvh,390px);box-shadow:0 0 0 4px rgba(255,255,255,.1),0 0 0 8px rgba(124,77,255,.18),0 16px 42px rgba(0,0,0,.45)}}
 
+
+/* ECHO custom accent color */
+.custom-theme-control{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;padding:12px;margin:8px 0 4px;border:1px solid var(--border);border-radius:14px;background:var(--bg)}
+.custom-theme-control label{flex:1;min-width:130px;font-size:13px;font-weight:700;color:var(--text)}
+.custom-theme-control input[type=color]{width:46px;height:38px;padding:3px;border:1px solid var(--border);border-radius:10px;background:var(--panel);cursor:pointer}
+.custom-theme-control button{margin:0!important;padding:8px 11px;font-size:12px}
 </style>
 </head>
 
@@ -903,6 +909,7 @@ textarea{white-space:pre-wrap;overflow-wrap:anywhere}
       <strong style="display:block;margin-top:18px">Цветовая тема ECHO</strong>
       <p class="status">Выбери фирменный цвет приложения.</p>
       <div class="theme-picker">
+        <div class="custom-theme-control"><label for="echoCustomAccent">🎨 Свой цвет ECHO</label><input id="echoCustomAccent" type="color" value="#3978e8" aria-label="Выбрать свой цвет ECHO" oninput="previewCustomAccent(this.value)"><button type="button" class="secondary" onclick="resetCustomAccent()">Сбросить</button></div>
         <button class="theme-option" onclick="applyAppTheme('default')"><span class="theme-dot" style="--theme-dot:#3978e8"></span>Classic Blue</button>
         <button class="theme-option" onclick="applyAppTheme('ocean')"><span class="theme-dot" style="--theme-dot:#168aad"></span>Ocean</button>
         <button class="theme-option" onclick="applyAppTheme('lavender')"><span class="theme-dot" style="--theme-dot:#7955d9"></span>Lavender</button>
@@ -2886,13 +2893,30 @@ function toggleTheme(){
     document.body.classList.contains("dark") ? "dark" : "light"
   );
 }
+function previewCustomAccent(color){
+  if(!/^#[0-9a-f]{6}$/i.test(color))return;
+  document.body.style.setProperty("--blue",color);
+  document.body.style.setProperty("--soft","color-mix(in srgb, "+color+" 12%, var(--panel))");
+  localStorage.setItem("echo-custom-accent",color);
+  localStorage.setItem("echo-color-theme","custom");
+}
+function resetCustomAccent(){
+  localStorage.removeItem("echo-custom-accent");
+  document.body.style.removeProperty("--blue");
+  document.body.style.removeProperty("--soft");
+  const picker=document.getElementById("echoCustomAccent");if(picker)picker.value="#3978e8";
+  applyAppTheme("default");
+}
 function applyAppTheme(theme){
   const allowed=["default","ocean","lavender","emerald","rose"];if(!allowed.includes(theme))theme="default";
+  document.body.style.removeProperty("--blue");document.body.style.removeProperty("--soft");localStorage.removeItem("echo-custom-accent");
   document.body.classList.remove("theme-ocean","theme-lavender","theme-emerald","theme-rose");
   if(theme!=="default")document.body.classList.add("theme-"+theme);
   localStorage.setItem("echo-color-theme",theme);
 }
-applyAppTheme(localStorage.getItem("echo-color-theme")||"default");
+const savedEchoAccent=localStorage.getItem("echo-custom-accent");
+if(savedEchoAccent&&/^#[0-9a-f]{6}$/i.test(savedEchoAccent)){const picker=document.getElementById("echoCustomAccent");if(picker)picker.value=savedEchoAccent;previewCustomAccent(savedEchoAccent);}
+else applyAppTheme(localStorage.getItem("echo-color-theme")||"default");
 
 if(localStorage.getItem("echo-theme")==="dark"){
   document.body.classList.add("dark");
