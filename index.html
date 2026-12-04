@@ -1297,35 +1297,40 @@ function isVoiceMessage(content){return typeof content==="string" && content.sta
 async function renderVoiceMessage(container,content){
   const path=content.slice(13,-2);
   const player=document.createElement("audio");
-  player.controls=true;player.controlsList="nodownload";player.preload="auto";player.playsInline=true;
+  player.controls=true;
+  player.preload="metadata";
+  player.playsInline=true;
   player.setAttribute("aria-label","Голосовое сообщение");
-  const loading=document.createElement("span");
-  loading.className="voice-loading";
-  loading.textContent="Загружаем голосовое…";
-  container.append(loading,player);
-  let refreshed=false;
-  const loadAudio=async()=>{
-    loading.textContent="Загружаем голосовое…";
-    player.controls=false;
+  container.appendChild(player);
+  let retrying=false;
+  const setAudioSource=async()=>{
     const {data,error}=await db.storage.from("voice-messages").createSignedUrl(path,3600);
     if(error || !data?.signedUrl)throw error||new Error("Не удалось получить аудио");
-    player.pause();
-    player.removeAttribute("src");
-    player.load();
     player.src=data.signedUrl;
     player.load();
   };
-  player.addEventListener("canplay",()=>{
-    loading.remove();
-    player.controls=true;
-  },{once:true});
   player.addEventListener("error",async()=>{
-    if(refreshed)return;
-    refreshed=true;
-    try{await loadAudio();}catch(error){loading.textContent="Не удалось загрузить голосовое. Открой чат ещё раз.";}
+    if(retrying)return;
+    retrying=true;
+    try{
+      await setAudioSource();
+    }catch(error){
+      console.warn("Voice playback retry failed:",error);
+      const note=document.createElement("span");
+      note.className="voice-loading";
+      note.textContent="Не удалось загрузить аудио. Попробуй открыть чат ещё раз.";
+      container.appendChild(note);
+    }
   });
-  try{await loadAudio();}
-  catch(error){console.warn("Voice playback load error:",error);loading.textContent="Голосовое сообщение недоступно";}
+  try{
+    await setAudioSource();
+  }catch(error){
+    console.warn("Voice playback load error:",error);
+    const note=document.createElement("span");
+    note.className="voice-loading";
+    note.textContent="Голосовое сообщение недоступно";
+    container.appendChild(note);
+  }
 }
 function addMessage(message,scroll=true){
   const box = document.getElementById("messages");
