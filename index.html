@@ -212,6 +212,23 @@ button{cursor:pointer}
 .message.deleted .message-body{font-style:italic;color:#8290a5}
 
 
+
+/* ECHO ACTION SHEET — Telegram-inspired contextual menus */
+.action-sheet-backdrop{position:fixed;inset:0;z-index:60;background:rgba(9,18,34,.48);backdrop-filter:blur(7px);display:flex;align-items:flex-end;justify-content:center;padding:18px}
+.action-sheet{width:min(100%,520px);background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:26px;padding:12px 12px calc(14px + env(safe-area-inset-bottom));box-shadow:0 24px 80px #06152d45;animation:sheetIn .22s cubic-bezier(.2,.8,.2,1);max-height:min(82vh,720px);overflow:auto}
+@keyframes sheetIn{from{transform:translateY(22px);opacity:.5}to{transform:translateY(0);opacity:1}}
+.action-sheet-grabber{width:42px;height:4px;border-radius:10px;background:var(--muted);opacity:.35;margin:0 auto 15px}
+.action-sheet-head{display:flex;align-items:center;gap:12px;padding:5px 8px 17px;border-bottom:1px solid var(--border);margin-bottom:9px}
+.action-sheet-head img{width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--soft)}
+.action-sheet-title{font-size:16px;font-weight:800}.action-sheet-subtitle{font-size:12px;color:var(--muted);margin-top:3px}
+.action-sheet-item{width:100%;display:flex;align-items:center;gap:14px;padding:14px 13px;border:0;border-radius:15px;background:transparent;color:var(--text);text-align:left;font-size:14px;font-weight:650;margin:2px 0}
+.action-sheet-item:active{background:var(--soft)}.action-sheet-icon{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--soft);color:var(--blue);font-size:18px;flex-shrink:0}
+.action-sheet-item.danger-item{color:#e05252}.action-sheet-item.danger-item .action-sheet-icon{background:#e0525217;color:#e05252}
+.action-sheet-separator{height:1px;background:var(--border);margin:7px 5px}
+.action-sheet-cancel{width:100%;border:0;border-radius:15px;padding:14px;margin-top:8px;background:var(--bg);color:var(--text);font-weight:750}
+.chat-local-notice{margin:8px 14px;padding:10px 13px;border-radius:13px;background:var(--soft);color:var(--muted);font-size:12px}
+@media(min-width:700px){.action-sheet-backdrop{align-items:center}.action-sheet{border-radius:24px}}
+
 /* НИЖНЯЯ ПАНЕЛЬ */
 .bottom-nav{
   position:fixed;
@@ -517,6 +534,20 @@ button{cursor:pointer}
     </button>
   </nav>
 
+</div>
+
+
+<!-- КРАСИВОЕ КОНТЕКСТНОЕ МЕНЮ -->
+<div id="actionSheetBackdrop" class="action-sheet-backdrop hidden" onclick="if(event.target===this)closeActionSheet()">
+  <div class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="actionSheetTitle">
+    <div class="action-sheet-grabber"></div>
+    <div class="action-sheet-head">
+      <img id="actionSheetAvatar" src="https://placehold.co/100x100?text=E" alt="">
+      <div><div id="actionSheetTitle" class="action-sheet-title">Действия</div><div id="actionSheetSubtitle" class="action-sheet-subtitle">ECHO</div></div>
+    </div>
+    <div id="actionSheetItems"></div>
+    <button class="action-sheet-cancel" onclick="closeActionSheet()">Отмена</button>
+  </div>
 </div>
 
 <!-- ОТКРЫТЫЙ ЧАТ -->
@@ -1093,6 +1124,8 @@ async function openChat(conversationId,person,conversation=null){
     currentChatInfo.kind==="direct" ? (person.bio || formatLastSeen(person.last_seen)) : (currentChatInfo.description || (currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO"));
 
   await loadMessages();
+  if(currentChatInfo.kind==="direct")applyLocalChatState();
+  else {const notice=document.getElementById("localChatNotice");if(notice)notice.remove();}
 
   if(currentChatChannel){
     await db.removeChannel(currentChatChannel);
@@ -1130,19 +1163,26 @@ async function loadMessages(){
   }
 
   box.innerHTML = "";
+  const clearedAt=localChatSetting("cleared")[currentConversation];
+  const visibleData=clearedAt?data.filter(message=>message.created_at>clearedAt):data;
 
-  if(!data || !data.length){
+  if(!visibleData || !visibleData.length){
     box.innerHTML = '<div class="empty">Начни разговор первым! 👋</div>';
     return;
   }
 
-  data.forEach(message=>addMessage(message,false));
+  visibleData.forEach(message=>addMessage(message,false));
   box.scrollTop = box.scrollHeight;
 }
 
 // ОТОБРАЖЕНИЕ СООБЩЕНИЯ
 function addMessage(message,scroll=true){
   const box = document.getElementById("messages");
+  if(currentChatInfo?.kind==="direct"){
+    const clearedAt=localChatSetting("cleared")[currentConversation];
+    if(clearedAt && message.created_at<=clearedAt)return;
+    if(message.sender_id!==currentUser.id && localChatSetting("blocked")[currentChatPerson?.id])return;
+  }
 
   if(box.querySelector('[data-message-id="'+message.id+'"]')) return;
 
@@ -1292,22 +1332,131 @@ async function uploadCommunityAvatar(){
 }
 
 async function manageConversation(){
-  if(!currentChatInfo || currentChatInfo.kind==="direct") return;
+  if(!currentChatInfo) return;
+  if(currentChatInfo.kind==="direct"){openDirectChatMenu();return;}
   const owner=currentChatRole==="owner";
   const admin=owner || currentChatRole==="admin";
-  const options=[
-    "1 — изменить название и описание",
-    "2 — изменить аватар сообщества",
-    "3 — добавить участника",
-    "4 — удалить участника",
-    "5 — назначить администратора (владелец)",
-    "6 — снять права администратора (владелец)",
-    "7 — передать права владельца (владелец)",
-    "8 — выйти из сообщества"
+  const items=[
+    {icon:"✎",label:"Название и описание",sub:"Изменить информацию о сообществе",action:"edit",disabled:!admin},
+    {icon:"▧",label:"Фото сообщества",sub:"Обновить аватар группы или канала",action:"avatar",disabled:!admin},
+    {icon:"＋",label:"Добавить участника",sub:"Пригласить человека в сообщество",action:"add",disabled:!admin},
+    {icon:"−",label:"Удалить участника",sub:"Управление списком участников",action:"remove",disabled:!admin},
+    {icon:"♛",label:"Назначить администратора",sub:"Добавить администратора сообщества",action:"promote",disabled:!owner},
+    {icon:"♙",label:"Снять права администратора",sub:"Вернуть роль обычного участника",action:"demote",disabled:!owner},
+    {icon:"⇧",label:"Передать владение",sub:"Вы станете администратором",action:"transfer",disabled:!owner,danger:true},
+    {icon:"↪",label:"Покинуть сообщество",sub:"Выйти из этой группы или канала",action:"leave",danger:true}
   ];
-  const action=prompt("Управление сообществом:\n"+options.join("\n")+
-    "\n\nВаши права: "+(owner?"владелец":admin?"администратор":"участник"));
-  if(!action) return;
+  showActionSheet(items,"Управление сообществом",currentChatRole==="owner"?"Владелец":admin?"Администратор":"Участник");
+}
+async function runCommunityAction(action){
+  closeActionSheet();
+  const owner=currentChatRole==="owner", admin=owner||currentChatRole==="admin";
+  if(action==="edit"){
+    if(!admin){alert("Изменять оформление могут только администраторы.");return;}
+    const title=prompt("Новое название:",currentChatInfo.title||""); if(title===null)return;
+    const description=prompt("Новое описание:",currentChatInfo.description||""); if(description===null)return;
+    const {error}=await db.rpc("update_community_details",{p_conversation_id:currentConversation,p_title:title,p_description:description,p_avatar_url:null});
+    if(error){alert("Не удалось сохранить: "+error.message);return;}
+    currentChatInfo.title=title.trim();currentChatInfo.description=description;
+    document.getElementById("chatTitle").textContent=(currentChatInfo.kind==="group"?"👥 ":"📢 ")+title.trim();
+    document.getElementById("chatSubtitle").textContent=description||(currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO");
+    await loadChats();return;
+  }
+  if(action==="avatar"){if(admin)await uploadCommunityAvatar();else alert("Недостаточно прав.");return;}
+  if(action==="add"||action==="remove"){
+    if(!admin){alert("Недостаточно прав.");return;}
+    const user=await findCommunityUser();if(!user)return;
+    const {error}=await db.rpc(action==="add"?"add_conversation_member":"remove_conversation_member",{p_conversation_id:currentConversation,p_user_id:user.id});
+    if(error){alert("Не удалось выполнить действие: "+error.message);return;}
+    alert(action==="add"?"Участник добавлен.":"Участник удалён.");await loadChats();return;
+  }
+  if(action==="promote"||action==="demote"){
+    if(!owner){alert("Только владелец может менять администраторов.");return;}
+    const user=await findCommunityUser();if(!user)return;
+    const {error}=await db.rpc("set_conversation_admin",{p_conversation_id:currentConversation,p_user_id:user.id,p_make_admin:action==="promote"});
+    if(error){alert("Не удалось изменить права: "+error.message);return;}
+    alert(action==="promote"?"Администратор назначен.":"Права администратора сняты.");return;
+  }
+  if(action==="transfer"){
+    if(!owner)return;
+    const user=await findCommunityUser();if(!user)return;
+    if(!confirm("Передать владение пользователю @"+user.username+"? Вы станете администратором."))return;
+    const {error}=await db.rpc("transfer_conversation_ownership",{p_conversation_id:currentConversation,p_new_owner_id:user.id});
+    if(error){alert("Не удалось передать права: "+error.message);return;}
+    currentChatRole="admin";alert("Права владельца переданы.");return;
+  }
+  if(action==="leave"){
+    const {error}=await db.rpc("remove_conversation_member",{p_conversation_id:currentConversation,p_user_id:currentUser.id});
+    if(error){alert(error.message);return;}await closeChat();
+  }
+}
+function showActionSheet(items,title,subtitle){
+  document.getElementById("actionSheetTitle").textContent=title||"Действия";
+  document.getElementById("actionSheetSubtitle").textContent=subtitle||"ECHO";
+  document.getElementById("actionSheetAvatar").src=currentChatPerson?.avatar_url||"https://placehold.co/100x100?text=E";
+  const box=document.getElementById("actionSheetItems");box.innerHTML="";
+  items.forEach((item,index)=>{
+    if(item.separator){const sep=document.createElement("div");sep.className="action-sheet-separator";box.appendChild(sep);return;}
+    const button=document.createElement("button");button.className="action-sheet-item"+(item.danger?" danger-item":"");
+    button.disabled=!!item.disabled;button.style.opacity=item.disabled?".42":"1";
+    const icon=document.createElement("span");icon.className="action-sheet-icon";icon.textContent=item.icon||"•";
+    const copy=document.createElement("span");copy.style.flex="1";
+    const label=document.createElement("span");label.textContent=item.label;
+    const sub=document.createElement("span");sub.textContent=item.sub||"";sub.style.display="block";sub.style.fontSize="11px";sub.style.fontWeight="400";sub.style.color="var(--muted)";sub.style.marginTop="3px";
+    copy.append(label,sub);button.append(icon,copy);
+    button.onclick=()=>item.run?item.run():item.action?(item.action==="search"||item.action==="toggle-local-block"||item.action==="clear-local"?runDirectChatAction(item.action):runCommunityAction(item.action)):null;
+    box.appendChild(button);
+  });
+  document.getElementById("actionSheetBackdrop").classList.remove("hidden");
+}
+function closeActionSheet(){document.getElementById("actionSheetBackdrop").classList.add("hidden");}
+function localChatSetting(key){try{return JSON.parse(localStorage.getItem("echo-local-"+key)||"{}");}catch(e){return {};}}
+function saveLocalChatSetting(key,value){localStorage.setItem("echo-local-"+key,JSON.stringify(value));}
+function openDirectChatMenu(){
+  const blocked=!!localChatSetting("blocked")[currentChatPerson.id];
+  const items=[
+    {icon:"⌕",label:"Поиск по переписке",sub:"Найти сообщение в этом чате",action:"search"},
+    {separator:true},
+    {icon:blocked?"✓":"⊘",label:blocked?"Разблокировать у себя":"Заблокировать у себя",sub:blocked?"Снова показывать сообщения и разрешить отправку":"Только на этом устройстве — собеседник не получит уведомление",action:"toggle-local-block",danger:!blocked},
+    {icon:"⌫",label:"Очистить историю у себя",sub:"Скрыть прошлые сообщения только на этом устройстве",action:"clear-local",danger:true}
+  ];
+  showActionSheet(items,"Личный чат","@"+(currentChatPerson.username||"Пользователь"));
+}
+function runDirectChatAction(action){
+  closeActionSheet();
+  if(action==="search"){
+    const term=prompt("Что найти в переписке?");if(!term)return;
+    const nodes=[...document.querySelectorAll("#messages .message")];
+    const found=nodes.find(node=>node.textContent.toLowerCase().includes(term.toLowerCase()));
+    if(found){found.scrollIntoView({behavior:"smooth",block:"center"});found.style.outline="2px solid var(--blue)";setTimeout(()=>found.style.outline="",1800);}
+    else alert("Сообщение не найдено в загруженной переписке.");return;
+  }
+  if(action==="toggle-local-block"){
+    const state=localChatSetting("blocked");const wasBlocked=!!state[currentChatPerson.id];
+    if(!wasBlocked&&!confirm("Заблокировать @"+currentChatPerson.username+" только у себя? Человек не узнает об этом."))return;
+    if(wasBlocked)delete state[currentChatPerson.id];else state[currentChatPerson.id]=true;
+    saveLocalChatSetting("blocked",state);applyLocalChatState();
+    alert(wasBlocked?"Локальная блокировка снята.":"Пользователь заблокирован только у вас.");
+    return;
+  }
+  if(action==="clear-local"){
+    if(!confirm("Скрыть все сообщения этого чата только у себя? У собеседника они останутся."))return;
+    const state=localChatSetting("cleared");state[currentConversation]=new Date().toISOString();saveLocalChatSetting("cleared",state);
+    loadMessages();return;
+  }
+}
+function applyLocalChatState(){
+  const blocked=!!localChatSetting("blocked")[currentChatPerson?.id];
+  const input=document.getElementById("messageInput"),send=document.getElementById("sendButton");
+  input.disabled=blocked;send.disabled=blocked;input.placeholder=blocked?"Вы заблокировали этого человека у себя":"Сообщение...";
+  send.style.opacity=blocked?".4":"1";
+  let notice=document.getElementById("localChatNotice");
+  if(blocked){
+    if(!notice){notice=document.createElement("div");notice.id="localChatNotice";notice.className="chat-local-notice";document.getElementById("messages").before(notice);}
+    notice.textContent="Вы заблокировали этого человека у себя. Сообщения от него скрыты только на этом устройстве.";
+  }else if(notice)notice.remove();
+}
+
   if(action==="1"){
     if(!admin){alert("Изменять оформление могут только администраторы.");return;}
     const title=prompt("Новое название:",currentChatInfo.title||"");
@@ -1367,6 +1516,9 @@ async function sendMessage(){
   const content = input.value.trim();
 
   if(!content || !currentConversation) return;
+  if(currentChatInfo?.kind==="direct" && localChatSetting("blocked")[currentChatPerson?.id]){
+    status.textContent="Вы заблокировали этого человека у себя.";return;
+  }
 
   input.disabled = true;
 
@@ -1401,6 +1553,7 @@ async function closeChat(){
   currentChatPerson = null;
   currentChatInfo = null;
   currentChatRole = "member";
+  const localNotice=document.getElementById("localChatNotice");if(localNotice)localNotice.remove();
   document.getElementById("messageInput").disabled=false;
   document.getElementById("messageInput").placeholder="Сообщение...";
   document.getElementById("sendButton").disabled=false;
