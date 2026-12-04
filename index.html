@@ -422,15 +422,19 @@ button{cursor:pointer}
   <header class="topbar">
     <div class="top-logo">ECHO</div>
     <div class="top-actions">
-      <button class="icon-btn" onclick="toggleSearch()" aria-label="Поиск">⌕</button>
-      <button class="icon-btn" onclick="openSettings()" aria-label="Настройки">⚙</button>
+      <button class="icon-btn" onclick="openCreateMenu()" aria-label="Создать группу или канал">＋</button>
     </div>
   </header>
 
   <!-- ПОИСК -->
   <div id="searchPanel" class="search-panel hidden">
+    <select id="searchType" class="search-input" onchange="searchUsers()" aria-label="Что искать" style="margin-bottom:8px">
+      <option value="people">Поиск людей</option>
+      <option value="groups">Поиск групп</option>
+      <option value="channels">Поиск каналов</option>
+    </select>
     <input id="searchInput" class="search-input"
-           placeholder="Поиск людей по имени..."
+           placeholder="Имя пользователя..."
            oninput="searchUsers()">
     <div id="searchResults"></div>
   </div>
@@ -450,8 +454,8 @@ button{cursor:pointer}
 
   <!-- КОНТАКТЫ -->
   <main id="contactsPage" class="content hidden">
-    <div class="section-heading">Контакты</div>
-    <p class="status">Найди друзей в ECHO через поиск сверху.</p>
+    <div class="section-heading">Поиск в ECHO</div>
+    <p class="status">Ищи людей, группы и каналы по названию.</p>
     <div id="contactsResults"></div>
   </main>
 
@@ -529,8 +533,12 @@ button{cursor:pointer}
       <span>Чаты</span>
     </button>
     <button id="navContacts" class="nav-btn" onclick="showTab('contacts')">
-      <span class="nav-icon">♙</span>
-      <span>Контакты</span>
+      <span class="nav-icon">⌕</span>
+      <span>Поиск</span>
+    </button>
+    <button id="navSettings" class="nav-btn" onclick="openSettings()">
+      <span class="nav-icon">⚙</span>
+      <span>Настройки</span>
     </button>
   </nav>
 
@@ -922,19 +930,22 @@ function showTab(tab){
   document.getElementById("navChats").classList.toggle("active",tab==="chats");
   document.getElementById("navContacts").classList.toggle("active",tab==="contacts");
 
-  document.getElementById("searchPanel").classList.add("hidden");
+  document.getElementById("searchPanel").classList.toggle("hidden",tab!=="contacts");
+  if(tab==="contacts") document.getElementById("searchInput").focus();
 }
 
 // ПОИСК
 function toggleSearch(){
-  const panel = document.getElementById("searchPanel");
-  panel.classList.toggle("hidden");
+  showTab("contacts");
+  document.getElementById("searchPanel").classList.remove("hidden");
+  document.getElementById("searchInput").focus();
+}
 
-  if(!panel.classList.contains("hidden")){
-    document.getElementById("searchInput").focus();
-    showTab("contacts");
-    panel.classList.remove("hidden");
-  }
+function openCreateMenu(){
+  showActionSheet([
+    {icon:"👥",label:"Создать группу",sub:"Общий чат для участников",run:()=>createCommunity("group")},
+    {icon:"📢",label:"Создать канал",sub:"Публикации для подписчиков",run:()=>createCommunity("channel")}
+  ],"Создать в ECHO","Группа или канал");
 }
 
 function openSettings(){
@@ -952,38 +963,51 @@ function searchUsers(){
 }
 
 async function runSearch(){
-  const term = cleanUsername(document.getElementById("searchInput").value);
-  const results = document.getElementById("searchResults");
-  const contacts = document.getElementById("contactsResults");
+  const rawTerm=document.getElementById("searchInput").value.trim();
+  const term=cleanUsername(rawTerm);
+  const type=document.getElementById("searchType").value;
+  const results=document.getElementById("searchResults");
+  const contacts=document.getElementById("contactsResults");
+  results.innerHTML="";contacts.innerHTML="";
+  if(!rawTerm)return;
 
-  results.innerHTML = "";
-  contacts.innerHTML = "";
-
-  if(!term) return;
-
-  const {data,error} = await db
-    .from("profiles")
-    .select("id,username,avatar_url,bio,last_seen")
-    .ilike("username","%"+term+"%")
-    .neq("id",currentUser.id)
-    .limit(20);
-
-  if(error){
-    results.textContent = "Ошибка поиска: "+error.message;
+  if(type==="people"){
+    const {data,error}=await db.from("profiles")
+      .select("id,username,avatar_url,bio,last_seen")
+      .ilike("username","%"+term+"%").neq("id",currentUser.id).limit(20);
+    if(error){results.textContent="Ошибка поиска: "+error.message;return;}
+    if(!data?.length){results.textContent="Люди не найдены.";return;}
+    data.forEach(person=>{
+      const item=makePersonItem(person);
+      item.onclick=()=>openChatWith(person);
+      results.appendChild(item);
+    });
     return;
   }
 
-  if(!data || data.length===0){
-    results.textContent = "Пользователи не найдены.";
-    return;
-  }
-
-  data.forEach(person=>{
-    const item = makePersonItem(person);
-    item.onclick = ()=>openChatWith(person);
-    results.appendChild(item.cloneNode(true));
-    results.lastChild.onclick = ()=>openChatWith(person);
-    contacts.appendChild(item);
+  const kind=type==="groups"?"group":"channel";
+  const {data,error}=await db.from("conversations")
+    .select("id,kind,title,description,avatar_url,is_public")
+    .eq("kind",kind).eq("is_public",true)
+    .ilike("title","%"+rawTerm+"%").limit(20);
+  if(error){results.textContent="Ошибка поиска: "+error.message;return;}
+  if(!data?.length){results.textContent=(kind==="group"?"Группы":"Каналы")+" не найдены.";return;}
+  data.forEach(community=>{
+    const item=document.createElement("div");item.className="contact-item";
+    const avatar=document.createElement("div");avatar.className="avatar";avatar.style.display="grid";avatar.style.placeItems="center";avatar.textContent=kind==="group"?"👥":"📢";
+    const info=document.createElement("div");info.className="person-info";
+    const name=document.createElement("div");name.className="person-name";name.textContent=community.title;
+    const preview=document.createElement("div");preview.className="person-preview";preview.textContent=(kind==="group"?"Группа":"Канал")+" · "+(community.description||"Публичное сообщество");
+    info.append(name,preview);item.append(avatar,info);
+    item.onclick=async()=>{
+      const {error:joinError}=await db.from("conversation_members").insert({conversation_id:community.id,user_id:currentUser.id});
+      if(joinError&&!String(joinError.message).toLowerCase().includes("duplicate")){
+        alert("Не удалось присоединиться: "+joinError.message);return;
+      }
+      const person={id:community.id,username:community.title,avatar_url:community.avatar_url,bio:community.description,kind};
+      await loadChats();await openChat(community.id,person,community);
+    };
+    results.appendChild(item);
   });
 }
 
@@ -1265,10 +1289,9 @@ async function createCommunity(kind){
   const title=prompt(kind==="group"?"Название группы:":"Название канала:");
   if(title===null) return;
   const description=prompt("Описание (необязательно):") || "";
-  let isPublic=false, memberIds=[];
-  if(kind==="channel"){
-    isPublic=(prompt("Сделать канал публичным? Напиши да или нет:","да")||"").trim().toLowerCase().startsWith("д");
-  }else{
+  let isPublic=(prompt(kind==="group"?"Сделать группу публичной, чтобы её можно было найти в поиске? Напиши да или нет:":"Сделать канал публичным, чтобы его можно было найти в поиске? Напиши да или нет:","да")||"").trim().toLowerCase().startsWith("д");
+  let memberIds=[];
+  if(kind==="group"){
     const usernames=prompt("Имена участников через запятую (без @). Можно оставить пустым:","");
     if(usernames && usernames.trim()){
       for(const raw of usernames.split(",")){
