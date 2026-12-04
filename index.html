@@ -332,8 +332,11 @@ button{cursor:pointer}
 .chat-header-info{flex:1;min-width:0}
 .chat-header-name{font-weight:800}
 .chat-header-status{font-size:12px;color:var(--muted);margin-top:3px}
-.call-actions{display:flex;gap:6px;align-items:center}
-.call-action{width:38px;height:38px;border:0;border-radius:50%;background:var(--soft);font-size:18px;cursor:pointer}
+.call-actions{display:flex;gap:8px;align-items:center;flex-shrink:0}
+.call-action{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--soft);color:var(--blue);font-size:19px;cursor:pointer;transition:background .15s,transform .15s}
+.call-action:active{transform:scale(.94);background:#dce8ff}
+.call-action.video{background:#e8f5ee;color:#15945d}
+@media(max-width:390px){.chat-header{gap:7px;padding:0 9px}.call-actions{gap:4px}.call-action{width:36px;height:36px}.chat-header-name{font-size:14px}}
 .call-overlay{position:fixed;inset:0;z-index:100;background:#101827eF;display:flex;align-items:center;justify-content:center;padding:18px}
 .call-panel{width:min(100%,440px);background:var(--panel);color:var(--text);border-radius:22px;padding:20px;text-align:center;box-shadow:0 20px 70px #0005}
 .call-panel h3{margin:8px 0}.call-panel p{color:var(--muted);margin:6px 0 16px}
@@ -580,8 +583,8 @@ button{cursor:pointer}
       <div id="chatSubtitle" class="chat-header-status">ECHO</div>
     </div>
     <div id="callActions" class="call-actions hidden">
-      <button class="call-action" onclick="startCall('audio')" aria-label="Аудиозвонок" title="Аудиозвонок">📞</button>
-      <button class="call-action" onclick="startCall('video')" aria-label="Видеозвонок" title="Видеозвонок">🎥</button>
+      <button class="call-action" onclick="startCall('audio')" aria-label="Позвонить" title="Аудиозвонок">☎</button>
+      <button class="call-action video" onclick="startCall('video')" aria-label="Видеозвонок" title="Видеозвонок">▣</button>
     </div>
     <button class="icon-btn" onclick="manageConversation()" aria-label="Управление чатом">⋯</button>
   </header>
@@ -601,8 +604,8 @@ button{cursor:pointer}
     <h3 id="callTitle">Звонок ECHO</h3>
     <p id="callStatus">Подключение...</p>
     <div class="call-videos">
-      <video id="remoteCallVideo" autoplay playsinline></video>
-      <video id="localCallVideo" autoplay playsinline muted></video>
+      <video id="remoteCallVideo" class="hidden" autoplay playsinline></video>
+      <video id="localCallVideo" class="hidden" autoplay playsinline muted></video>
     </div>
     <audio id="remoteCallAudio" autoplay></audio>
     <div id="incomingCallControls" class="call-controls hidden">
@@ -1608,6 +1611,7 @@ async function closeChat(){
 
 // ЗВОНКИ ECHO: WebRTC + приватная сигнализация Supabase Realtime
 const callChannels = new Map();
+const callChannelReady = new Map();
 let activeCall = null;
 let queuedIceCandidates = [];
 let callMuted = false;
@@ -1616,6 +1620,28 @@ const callIceServers = [{urls:"stun:stun.l.google.com:19302"}];
 
 function callPeerName(){return currentChatPerson?.username ? "@"+currentChatPerson.username : "Пользователь";}
 function callSignalChannel(conversationId){return callChannels.get(conversationId);}
+async function waitForCallChannel(conversationId){
+  let channel=callSignalChannel(conversationId);
+  if(!channel){
+    const {data:membership}=await db.from("conversation_members").select("conversation_id")
+      .eq("conversation_id",conversationId).eq("user_id",currentUser.id).maybeSingle();
+    if(!membership)throw new Error("У тебя нет доступа к этому чату.");
+    channel=db.channel("echo-call:"+conversationId,{config:{private:true}})
+      .on("broadcast",{event:"call_signal"},({payload})=>handleCallSignal(payload));
+    callChannels.set(conversationId,channel);
+    const ready=new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error("Не удалось подключиться к каналу звонков. Проверь соединение и настройки Realtime.")),10000);
+      channel.subscribe(status=>{
+        if(status==="SUBSCRIBED"){clearTimeout(timer);resolve(true);}
+        else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){clearTimeout(timer);reject(new Error("Supabase Realtime не подключился ("+status+")."));}
+      });
+    });
+    callChannelReady.set(conversationId,ready);
+  }
+  const ready=callChannelReady.get(conversationId);
+  if(ready)await ready;
+  return channel;
+}
 async function sendCallSignal(type,data={}){
   if(!activeCall)return;
   const channel=callSignalChannel(activeCall.conversationId);
@@ -1636,19 +1662,30 @@ function setCallControls(incoming){
   document.getElementById("activeCallControls").classList.toggle("hidden",incoming);
 }
 async function setupCallListeners(){
-  for(const [id,channel] of callChannels){await db.removeChannel(channel);callChannels.delete(id);}
+  for(const channel of callChannels.values())await db.removeChannel(channel);
+  callChannels.clear();callChannelReady.clear();
   if(!currentUser)return;
   const {data:members,error}=await db.from("conversation_members").select("conversation_id").eq("user_id",currentUser.id);
   if(error){console.warn("Could not load call conversations:",error);return;}
+  const readyPromises=[];
   for(const member of (members||[])){
     const {data:conversation}=await db.from("conversations").select("kind").eq("id",member.conversation_id).maybeSingle();
     if(conversation?.kind!=="direct")continue;
     const conversationId=member.conversation_id;
     const channel=db.channel("echo-call:"+conversationId,{config:{private:true}})
-      .on("broadcast",{event:"call_signal"},({payload})=>handleCallSignal(payload))
-      .subscribe(status=>{if(status==="CHANNEL_ERROR")console.warn("Call channel unavailable:",conversationId);});
+      .on("broadcast",{event:"call_signal"},({payload})=>handleCallSignal(payload));
     callChannels.set(conversationId,channel);
+    const ready=new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error("Call channel subscription timeout")),12000);
+      channel.subscribe(status=>{
+        if(status==="SUBSCRIBED"){clearTimeout(timer);resolve(true);}
+        else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){clearTimeout(timer);reject(new Error("Call channel "+status));}
+      });
+    });
+    callChannelReady.set(conversationId,ready);
+    readyPromises.push(ready.catch(error=>console.warn("Call channel unavailable:",conversationId,error)));
   }
+  await Promise.all(readyPromises);
 }
 async function handleCallSignal(signal){
   if(!signal || signal.to!==currentUser?.id || signal.from===currentUser?.id)return;
@@ -1686,8 +1723,7 @@ async function handleCallSignal(signal){
 async function startCall(kind){
   if(!currentUser || !currentConversation || currentChatInfo?.kind!=="direct")return;
   if(activeCall){alert("У тебя уже есть активный звонок.");return;}
-  const channel=callSignalChannel(currentConversation);
-  if(!channel){alert("Подключаем звонки. Подожди пару секунд и попробуй снова.");return;}
+  try{await waitForCallChannel(currentConversation);}catch(error){alert("Не удалось подключить звонок: "+error.message);return;}
   const {data:members}=await db.from("conversation_members").select("user_id").eq("conversation_id",currentConversation).neq("user_id",currentUser.id);
   const remoteUserId=members?.[0]?.user_id;
   if(!remoteUserId){alert("Не удалось найти собеседника.");return;}
@@ -1726,7 +1762,8 @@ function createCallPeer(){
     const video=document.getElementById("remoteCallVideo");
     const audio=document.getElementById("remoteCallAudio");
     if(activeCall.kind==="video"){video.srcObject=stream;video.classList.remove("hidden");audio.srcObject=null;}
-    else{audio.srcObject=stream;video.classList.add("hidden");}
+    else{audio.srcObject=stream;video.srcObject=null;video.classList.add("hidden");}
+    const playback=activeCall.kind==="video"?video:audio;if(playback)playback.play?.().catch(()=>{});
     document.getElementById("callStatus").textContent="На связи";
   };
   peer.onconnectionstatechange=()=>{
@@ -1764,6 +1801,7 @@ function finishCallUI(message){
   if(old?.stream)old.stream.getTracks().forEach(track=>track.stop());
   const remoteVideo=document.getElementById("remoteCallVideo"),localVideo=document.getElementById("localCallVideo"),remoteAudio=document.getElementById("remoteCallAudio");
   remoteVideo.srcObject=null;localVideo.srcObject=null;remoteAudio.srcObject=null;
+  remoteVideo.classList.add("hidden");localVideo.classList.add("hidden");
   document.getElementById("muteCallButton").textContent="Выключить микрофон";
   document.getElementById("cameraCallButton").textContent="Выключить камеру";
   setCallControls(false);document.getElementById("callTitle").textContent="Звонок ECHO";
