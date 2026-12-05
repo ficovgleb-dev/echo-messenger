@@ -902,6 +902,28 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
 .story-viewer-media[controls]{object-fit:contain}
 @media(max-width:480px){#storyViewerMedia{padding:66px 10px 76px}.story-viewer-media{height:min(74dvh,720px);max-width:88%;width:auto;border-radius:18px}}
 .call-audio-mode .call-placeholder-title,.call-audio-mode .call-placeholder-subtitle{display:none}
+/* ECHO call clarity and portrait stories */
+.call-actions{gap:7px}
+.call-action{width:58px;height:48px;min-width:52px;border-radius:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 5px 16px rgba(35,91,170,.10);border:1px solid rgba(58,116,205,.12)}
+.call-action svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.call-action small{font-size:9px;line-height:1;font-weight:750}
+.call-action.video{background:linear-gradient(145deg,#e9f8f0,#d8f3e5);color:#138653;border-color:#c5ead6}
+.call-action:not(.video){background:linear-gradient(145deg,#edf4ff,#dce9ff);color:#2868cb}
+.call-video-placeholder{background:radial-gradient(ellipse at 50% 34%,rgba(82,132,219,.28),rgba(8,16,30,.94) 70%)}
+.call-video-placeholder .call-audio-avatar{width:124px;height:124px;border:4px solid rgba(255,255,255,.82);outline:8px solid rgba(100,145,230,.16);background:linear-gradient(145deg,#78a9f6,#425f9f 55%,#263c68);box-shadow:0 16px 55px rgba(0,0,0,.32),0 0 36px rgba(93,143,239,.34);font-size:52px;font-weight:800}
+.call-placeholder-title{margin-top:30px;font-size:20px;font-weight:800}
+.call-placeholder-subtitle{max-width:290px;color:#d4deef;font-size:14px;line-height:1.55}
+.call-topbar h3{letter-spacing:-.35px}
+.call-topbar p{display:inline-flex;margin-top:6px;padding:5px 10px;border-radius:20px;background:rgba(255,255,255,.10);color:#e2eaf7}
+.call-panel{background:radial-gradient(ellipse at 50% 28%,#30486d 0%,#15243a 48%,#080d18 100%)}
+.call-controls{gap:clamp(10px,3vw,22px)}
+.call-control{border:1px solid rgba(255,255,255,.10);transition:transform .18s,background .18s}
+.call-control:active{transform:scale(.94)}
+.call-controls .call-end{transform:none}
+#storyViewerMedia{display:flex;align-items:center;justify-content:center}
+.story-viewer-media{display:block;width:auto;height:min(76dvh,760px);max-width:calc(90vw - 24px);max-height:100%;aspect-ratio:9/16;object-fit:contain;border-radius:22px;background:#101827;box-shadow:0 18px 58px rgba(0,0,0,.48),0 0 0 1px rgba(255,255,255,.16)}
+.story-viewer-media[controls]{object-fit:contain}
+@media(max-width:480px){.call-actions{gap:4px}.call-action{width:48px;min-width:46px;height:44px;border-radius:13px}.call-action svg{width:17px;height:17px}.call-action small{font-size:8px}#storyViewerMedia{padding:66px 10px 76px}.story-viewer-media{height:min(74dvh,720px);max-width:calc(94vw - 20px);border-radius:16px}}
 </style>
 </head>
 
@@ -2746,14 +2768,19 @@ function showCallOverlay(title,status){
 }
 function updateCallLayout(){
   const video=activeCall?.kind==="video";
+  const peer=callPeerName();
   document.getElementById("callPanel").classList.toggle("call-audio-mode",!video);
   document.getElementById("callVideoPlaceholder").classList.remove("hidden");
   document.getElementById("callAudioAvatar").classList.remove("hidden");
   document.getElementById("remoteCallVideo").classList.add("hidden");
   document.getElementById("callVolumeControl").classList.remove("hidden");
   document.getElementById("cameraCallButton").classList.toggle("hidden",!video);
-  document.getElementById("callAudioAvatar").textContent=(activeCall?.remoteUsername||"E").slice(0,1).toUpperCase();
-  if(activeCall && !activeCall.incoming)document.getElementById("callTitle").textContent=(video?"Видеозвонок":"Аудиозвонок")+" · "+callPeerName();
+  document.getElementById("callAudioAvatar").textContent=(activeCall?.remoteUsername||currentChatPerson?.username||"E").replace(/^@/,"").slice(0,1).toUpperCase();
+  document.getElementById("callTitle").textContent=(video?"Видеозвонок":"Аудиозвонок");
+  const title=document.querySelector(".call-placeholder-title");
+  const subtitle=document.querySelector(".call-placeholder-subtitle");
+  if(title)title.textContent=video?"Ожидаем видео собеседника":"Голосовой звонок";
+  if(subtitle)subtitle.textContent=video?peer+" · Видео появится здесь, когда собеседник подключит камеру":"Разговариваешь с "+peer;
 }
 function setCallControls(incoming){
   document.getElementById("incomingCallControls").classList.toggle("hidden",!incoming);
