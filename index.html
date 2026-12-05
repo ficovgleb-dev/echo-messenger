@@ -2022,7 +2022,9 @@ async function sendEchoAIMessage(){
     try{localStorage.setItem(echoAIStorageKey(),JSON.stringify(history.slice(-100)));}catch(storageError){console.warn("Could not save ECHO AI reply",storageError);}
   }catch(error){
     console.error("ECHO AI request failed:",error);
-    history.push({role:"assistant",content:"Не удалось получить ответ: "+(error.message||"ошибка подключения")+". Проверь подключение AI в настройках сервера и попробуй снова.",time:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})});
+    let errorMessage=error?.message||"ошибка подключения";
+    try{if(error?.context instanceof Response){const payload=await error.context.clone().json();if(payload?.error)errorMessage=payload.error;}}catch(_){}
+    history.push({role:"assistant",content:"Не удалось получить ответ: "+errorMessage+" Попробуй ещё раз чуть позже.",time:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})});
     try{localStorage.setItem(echoAIStorageKey(),JSON.stringify(history.slice(-100)));}catch(storageError){console.warn("Could not save ECHO AI error",storageError);}
   }finally{
     document.getElementById("echoAiTyping")?.remove();
