@@ -2420,11 +2420,11 @@ async function openChat(conversationId,person,conversation=null){
     .eq("conversation_id",conversationId).eq("user_id",currentUser.id).maybeSingle();
   currentChatRole=membership?.role || "member";
   if(currentChatInfo.created_by===currentUser.id && currentChatRole!=="owner")currentChatRole="owner";
-  const channelReadOnly=currentChatInfo.kind==="channel" && !["owner","admin"].includes(currentChatRole);
+  const channelReadOnly=currentChatInfo.kind==="channel" && currentChatInfo.created_by!==currentUser.id;
   const groupReadOnly=currentChatInfo.kind==="group" && !!currentChatInfo.admins_only_messages && !["owner","admin"].includes(currentChatRole);
   const communityReadOnly=channelReadOnly||groupReadOnly;
   document.getElementById("messageInput").disabled=communityReadOnly;
-  document.getElementById("messageInput").placeholder=channelReadOnly?"Публиковать могут только администраторы":groupReadOnly?"Писать могут только администраторы":"Сообщение...";
+  document.getElementById("messageInput").placeholder=channelReadOnly?"Публиковать может только создатель канала":groupReadOnly?"Писать могут только администраторы":"Сообщение...";
   document.getElementById("sendButton").disabled=communityReadOnly;
   document.getElementById("sendButton").style.opacity=communityReadOnly?".45":"1";
 
@@ -2884,7 +2884,7 @@ async function manageConversation(){
   const admin=owner || currentChatRole==="admin";
   const items=[
     {icon:"✎",label:"Название и описание",sub:"Изменить информацию о сообществе",action:"edit",disabled:!admin},
-    ...(currentChatInfo.kind==="group" ? [{icon:currentChatInfo.admins_only_messages?"☑":"☐",label:"Писать могут только администраторы",sub:currentChatInfo.admins_only_messages?"Включено · обычные участники могут только читать":"Выключено · нажмите, чтобы запретить публикации участникам",action:"toggle-admin-only",disabled:!admin}] : currentChatInfo.kind==="channel" ? [{icon:"☑",label:"Писать могут только администраторы",sub:"Всегда включено для канала · подписчики могут только читать",action:"channel-admin-only-info"}] : []),
+    ...(currentChatInfo.kind==="group" ? [{icon:currentChatInfo.admins_only_messages?"☑":"☐",label:"Писать могут только администраторы",sub:currentChatInfo.admins_only_messages?"Включено · обычные участники могут только читать":"Выключено · нажмите, чтобы запретить публикации участникам",action:"toggle-admin-only",disabled:!admin}] : currentChatInfo.kind==="channel" ? [{icon:"☑",label:"Писать могут только администраторы",sub:"Только создатель канала @glebuk может публиковать · остальные читают",action:"channel-admin-only-info"}] : []),
     {icon:"▧",label:"Фото сообщества",sub:"Обновить аватар группы или канала",action:"avatar",disabled:!admin},
     {icon:"＋",label:"Добавить участника",sub:"Пригласить человека в сообщество",action:"add",disabled:!admin},
     {icon:"−",label:"Удалить участника",sub:"Управление списком участников",action:"remove",disabled:!admin},
