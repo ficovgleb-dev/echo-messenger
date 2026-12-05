@@ -763,6 +763,71 @@ textarea{white-space:pre-wrap;overflow-wrap:anywhere}
 .custom-theme-control label{flex:1;min-width:130px;font-size:13px;font-weight:700;color:var(--text)}
 .custom-theme-control input[type=color]{width:46px;height:38px;padding:3px;border:1px solid var(--border);border-radius:10px;background:var(--panel);cursor:pointer}
 .custom-theme-control button{margin:0!important;padding:8px 11px;font-size:12px}
+
+/* ECHO visual refresh — refined messenger surfaces and call experience */
+:root{
+  --blue:#3978e8;
+  --soft:#edf3ff;
+  --echo-shadow:0 12px 34px rgba(32,64,115,.09);
+  --echo-shadow-strong:0 20px 60px rgba(23,43,78,.16);
+}
+body{background:radial-gradient(ellipse at 12% 0%,rgba(82,132,235,.075),transparent 34%),var(--bg);-webkit-font-smoothing:antialiased}
+button,.nav-btn,.chat-item,.person-card,.story-item,.icon-btn,.call-action{ -webkit-tap-highlight-color:transparent}
+button{transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease}
+button:active{transform:scale(.97)}
+.chat-header{background:rgba(255,255,255,.88);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid rgba(126,151,190,.16);box-shadow:0 5px 22px rgba(29,55,94,.045)}
+body.dark .chat-header{background:rgba(27,39,56,.88);border-bottom-color:rgba(255,255,255,.07)}
+.chat-header .avatar,.avatar{box-shadow:0 3px 12px rgba(31,67,125,.12)}
+.chat-screen,.main-screen,.app-shell{min-width:0}
+.chat-item,.person-card,.shared-media-panel,.action-sheet,.settings-card,.settings-section{border-radius:18px}
+.chat-item{transition:background .18s ease,transform .18s ease,box-shadow .18s ease}
+.chat-item:active{transform:scale(.992)}
+.nav-btn{border-radius:15px;transition:background .2s ease,color .2s ease}
+.nav-btn.active{box-shadow:0 5px 16px rgba(57,120,232,.12)}
+.message-compose{border-top:1px solid rgba(126,151,190,.14);background:rgba(255,255,255,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+body.dark .message-compose{background:rgba(27,39,56,.94)}
+#messageInput{border-radius:22px}
+.send-btn{box-shadow:0 7px 18px rgba(57,120,232,.24)}
+.call-action{width:42px;height:42px;border:1px solid rgba(100,135,190,.12);box-shadow:0 4px 14px rgba(36,68,116,.08)}
+.call-action.video{background:linear-gradient(145deg,#e7f8ef,#d8f3e5);color:#138653}
+.call-overlay{background:#070d19;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.call-panel{background:radial-gradient(ellipse at 50% 12%,#354e79 0%,#1a2942 35%,#0b1425 78%,#070d19 100%);isolation:isolate}
+.call-panel:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background:radial-gradient(circle at 12% 72%,rgba(78,116,218,.13),transparent 30%),radial-gradient(circle at 90% 40%,rgba(139,91,255,.12),transparent 32%)}
+.call-topbar{padding-left:clamp(22px,5vw,42px);padding-right:clamp(22px,5vw,42px);padding-top:calc(26px + env(safe-area-inset-top));z-index:6}
+.call-panel h3{font-size:clamp(20px,3vw,25px);letter-spacing:-.35px;text-shadow:0 2px 14px rgba(0,0,0,.2)}
+.call-panel p{color:#c7d5eb}
+.call-stage{background:transparent;z-index:1}
+.call-videos{background:linear-gradient(145deg,rgba(30,49,78,.72),rgba(7,14,27,.95));}
+.call-videos #remoteCallVideo{background:linear-gradient(145deg,#263d61,#0d1729)}
+.call-videos #localCallVideo{right:clamp(14px,3vw,28px);top:calc(104px + env(safe-area-inset-top));width:clamp(104px,22vw,168px);height:clamp(148px,30vw,226px);border:2px solid rgba(255,255,255,.82);border-radius:22px;box-shadow:0 12px 34px rgba(0,0,0,.42),0 0 0 5px rgba(255,255,255,.07)}
+.call-audio-avatar{position:relative;width:clamp(142px,28vw,190px);height:clamp(142px,28vw,190px);font-size:clamp(54px,9vw,72px);background:linear-gradient(145deg,#8aaeff 0%,#557bd0 42%,#7356c8 100%);border:5px solid rgba(255,255,255,.16);box-shadow:0 0 0 12px rgba(130,163,255,.08),0 0 65px rgba(100,132,255,.35),0 24px 65px rgba(0,0,0,.34);z-index:2}
+.call-audio-mode .call-videos{background:radial-gradient(ellipse at 50% 42%,rgba(83,111,170,.34),rgba(12,23,42,.35) 44%,transparent 75%)}
+.call-controls{z-index:7;gap:clamp(14px,3vw,26px);padding:24px 18px calc(30px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(5,11,22,.86) 32%);align-items:flex-start}
+.call-control{width:64px;height:64px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.13);box-shadow:0 8px 22px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.08);transition:transform .18s ease,background .18s ease}
+.call-control small{font-size:10px;letter-spacing:.1px}
+.call-control:active{transform:scale(.94)}
+.call-control.active{background:#f4f7ff;color:#263b61;box-shadow:0 7px 22px rgba(0,0,0,.2)}
+.call-controls .call-end{width:70px;height:70px;background:linear-gradient(145deg,#ff6473,#e72f4d);box-shadow:0 9px 26px rgba(237,55,82,.35);border:0}
+.call-controls .call-accept{width:70px;height:70px;background:linear-gradient(145deg,#35d58b,#0d9e64);box-shadow:0 9px 26px rgba(22,183,112,.3);border:0}
+.call-volume{right:18px;bottom:calc(122px + env(safe-area-inset-bottom));background:rgba(12,23,42,.62);border:1px solid rgba(255,255,255,.1);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.call-volume input{accent-color:#91b7ff}
+.call-incoming-controls{background:linear-gradient(transparent,rgba(5,11,22,.9) 32%)}
+@media(min-width:700px){
+ .call-overlay{padding:28px}
+ .call-panel{width:min(100%,1040px);max-width:1040px;height:min(88dvh,820px);min-height:0;border:1px solid rgba(255,255,255,.12);border-radius:34px;align-self:center;box-shadow:0 32px 100px rgba(0,0,0,.58)}
+ .call-videos #remoteCallVideo{object-fit:cover}
+ .call-videos #localCallVideo{right:28px;top:112px}
+ .call-controls{padding-bottom:30px}
+}
+@media(max-width:480px){
+ .call-topbar{padding-left:20px;padding-right:20px}
+ .call-videos #localCallVideo{top:calc(96px + env(safe-area-inset-top));width:104px;height:148px;border-radius:17px}
+ .call-controls{gap:clamp(12px,4vw,20px)}
+ .call-control{width:58px;height:58px}
+ .call-controls .call-end,.call-controls .call-accept{width:66px;height:66px}
+}
+@media(prefers-reduced-motion:reduce){button,.chat-item,.call-control,.nav-btn{transition:none!important}}
+
 </style>
 </head>
 
