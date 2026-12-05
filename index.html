@@ -1144,6 +1144,23 @@ body.dark .echo-ai-inputwrap{border-color:var(--border)}
 @media(max-width:520px){.echo-ai-top{height:62px;padding:0 12px}.echo-ai-body{padding:15px 11px}.echo-ai-welcome{margin:4vh auto 19px;padding:19px 15px}.echo-ai-message{max-width:88%}.echo-ai-footer{padding-left:9px;padding-right:9px}}
 @media(prefers-reduced-motion:reduce){.echo-ai-suggestion,.echo-ai-send,.echo-ai-back{transition:none}}
 
+
+/* Telegram-like community creation */
+.community-create-backdrop{position:fixed;inset:0;z-index:90;background:rgba(7,18,35,.48);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:18px}
+.community-create-modal{position:relative;width:min(100%,460px);max-height:min(90dvh,760px);overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:26px;padding:25px;box-shadow:0 28px 90px #07162b45;animation:communityModalIn .2s ease-out}
+@keyframes communityModalIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.community-create-grabber{display:none}.community-create-close{position:absolute;right:17px;top:15px;width:34px;height:34px;border:0;border-radius:50%;background:var(--soft);color:var(--muted);font-size:23px;line-height:1}
+.community-create-hero{display:flex;align-items:center;gap:14px;margin:2px 38px 23px 0}.community-create-icon{width:54px;height:54px;display:grid;place-items:center;border-radius:18px;background:var(--soft);font-size:27px}.community-create-hero h2{font-size:21px;line-height:1.2;margin:0;font-weight:800}.community-create-hero p{font-size:13px;color:var(--muted);margin:5px 0 0}
+.community-create-label{display:block;font-size:13px;font-weight:750;margin:15px 0 7px}.community-create-label span{font-weight:450;color:var(--muted);margin-left:4px}
+.community-create-input{display:block;width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:14px;background:var(--bg);color:var(--text);padding:13px 14px;font:inherit;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s}
+.community-create-input:focus{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 14%,transparent)}
+.community-create-textarea{resize:vertical;min-height:72px}.community-create-hint{font-size:11px;color:var(--muted);margin:6px 2px 0}
+.community-create-public{display:flex;align-items:center;gap:11px;margin:19px 0 5px;padding:13px;border:1px solid var(--border);border-radius:15px;background:var(--bg);cursor:pointer}.community-create-public input{position:absolute;opacity:0;width:1px;height:1px}.community-create-checkmark{width:21px;height:21px;flex-shrink:0;border:1.5px solid var(--muted);border-radius:7px;display:grid;place-items:center}.community-create-public input:checked+.community-create-checkmark{background:var(--blue);border-color:var(--blue)}.community-create-public input:checked+.community-create-checkmark:after{content:"✓";color:white;font-size:14px;font-weight:800}.community-create-public b,.community-create-public small{display:block}.community-create-public b{font-size:13px}.community-create-public small{font-size:11px;color:var(--muted);margin-top:3px}
+.community-create-error{min-height:0;color:#e05252;font-size:12px;margin:8px 2px}.community-create-error:empty{display:none}
+.community-create-submit{width:100%;border:0;border-radius:14px;padding:14px 18px;background:var(--blue);color:white;font-size:15px;font-weight:800;box-shadow:0 7px 18px color-mix(in srgb,var(--blue) 25%,transparent)}.community-create-submit:disabled{opacity:.6}
+@media(max-width:600px){.community-create-backdrop{align-items:flex-end;padding:0;background:rgba(7,18,35,.45)}.community-create-modal{width:100%;max-height:92dvh;border-radius:25px 25px 0 0;padding:17px 20px calc(22px + env(safe-area-inset-bottom));border-bottom:0;animation:communitySheetIn .22s ease-out}.community-create-grabber{display:block;width:40px;height:4px;border-radius:5px;background:var(--muted);opacity:.35;margin:0 auto 17px}@keyframes communitySheetIn{from{transform:translateY(28px);opacity:.7}to{transform:translateY(0);opacity:1}}.community-create-close{top:14px;right:18px}.community-create-hero{margin-bottom:18px}}
+@media(prefers-reduced-motion:reduce){.community-create-modal{animation:none}}
+
 </style>
 </head>
 
@@ -1386,6 +1403,26 @@ body.dark .echo-ai-inputwrap{border-color:var(--border)}
     <div id="actionSheetItems"></div>
     <button class="action-sheet-cancel" onclick="closeActionSheet()">Отмена</button>
   </div>
+</div>
+
+<div id="communityCreateBackdrop" class="community-create-backdrop hidden" onclick="if(event.target===this)closeCommunityCreate()">
+  <section class="community-create-modal" role="dialog" aria-modal="true" aria-labelledby="communityCreateTitle">
+    <div class="community-create-grabber"></div>
+    <button class="community-create-close" onclick="closeCommunityCreate()" aria-label="Закрыть">×</button>
+    <div class="community-create-hero"><div id="communityCreateIcon" class="community-create-icon">👥</div><div><h2 id="communityCreateTitle">Новая группа</h2><p id="communityCreateSubtitle">Собери людей для общения</p></div></div>
+    <label class="community-create-label" for="communityCreateName">Название</label>
+    <input id="communityCreateName" class="community-create-input" maxlength="80" placeholder="Название сообщества" autocomplete="off">
+    <label class="community-create-label" for="communityCreateDescription">Описание <span>необязательно</span></label>
+    <textarea id="communityCreateDescription" class="community-create-input community-create-textarea" maxlength="240" rows="2" placeholder="Расскажи, о чём это сообщество"></textarea>
+    <div id="communityCreateMembersField">
+      <label class="community-create-label" for="communityCreateMembers">Добавить участников <span>необязательно</span></label>
+      <input id="communityCreateMembers" class="community-create-input" placeholder="username1, username2" autocomplete="off">
+      <p class="community-create-hint">Укажи имена пользователей без @, через запятую</p>
+    </div>
+    <label class="community-create-public"><input id="communityCreatePublic" type="checkbox" checked><span class="community-create-checkmark"></span><span><b>Публичное сообщество</b><small>Его смогут найти через поиск ECHO</small></span></label>
+    <p id="communityCreateError" class="community-create-error" role="alert"></p>
+    <button id="communityCreateSubmit" class="community-create-submit" onclick="submitCommunityCreation()">Создать группу</button>
+  </section>
 </div>
 
 <div id="storyViewer" class="story-viewer hidden" onclick="if(event.target===this)closeStoryViewer()"><div class="story-viewer-inner"><div id="storyViewerTop" class="story-viewer-top"></div><button class="story-viewer-close" onclick="closeStoryViewer()" aria-label="Закрыть историю">×</button><div id="storyViewerMedia"></div><div id="storyViewerCaption" class="story-viewer-caption"></div></div></div>
@@ -2656,33 +2693,68 @@ function updateMessageView(message){
 }
 
 // СОЗДАНИЕ ГРУПП И КАНАЛОВ
-async function createCommunity(kind){
-  const title=prompt(kind==="group"?"Название группы:":"Название канала:");
-  if(title===null) return;
-  const description=prompt("Описание (необязательно):") || "";
-  let isPublic=(prompt(kind==="group"?"Сделать группу публичной, чтобы её можно было найти в поиске? Напиши да или нет:":"Сделать канал публичным, чтобы его можно было найти в поиске? Напиши да или нет:","да")||"").trim().toLowerCase().startsWith("д");
-  let memberIds=[];
-  if(kind==="group"){
-    const usernames=prompt("Имена участников через запятую (без @). Можно оставить пустым:","");
-    if(usernames && usernames.trim()){
-      for(const raw of usernames.split(",")){
-        const username=cleanUsername(raw);
-        if(!username) continue;
-        const {data,error}=await db.from("profiles").select("id").eq("username",username).maybeSingle();
-        if(error || !data){alert("Не найден пользователь @"+username);return;}
-        memberIds.push(data.id);
+let pendingCommunityKind="group";
+function createCommunity(kind){
+  closeActionSheet();
+  pendingCommunityKind=kind==="channel"?"channel":"group";
+  const isGroup=pendingCommunityKind==="group";
+  document.getElementById("communityCreateTitle").textContent=isGroup?"Новая группа":"Новый канал";
+  document.getElementById("communityCreateSubtitle").textContent=isGroup?"Собери людей для общения":"Делись новостями и публикациями";
+  document.getElementById("communityCreateIcon").textContent=isGroup?"👥":"📢";
+  document.getElementById("communityCreateName").placeholder=isGroup?"Например, Друзья":"Например, Новости ECHO";
+  document.getElementById("communityCreateMembersField").classList.toggle("hidden",!isGroup);
+  document.getElementById("communityCreateName").value="";
+  document.getElementById("communityCreateDescription").value="";
+  document.getElementById("communityCreateMembers").value="";
+  document.getElementById("communityCreatePublic").checked=true;
+  document.getElementById("communityCreateError").textContent="";
+  document.getElementById("communityCreateSubmit").disabled=false;
+  document.getElementById("communityCreateSubmit").textContent=isGroup?"Создать группу":"Создать канал";
+  document.getElementById("communityCreateBackdrop").classList.remove("hidden");
+  setTimeout(()=>document.getElementById("communityCreateName").focus(),80);
+}
+function closeCommunityCreate(){
+  document.getElementById("communityCreateBackdrop").classList.add("hidden");
+}
+async function submitCommunityCreation(){
+  const title=document.getElementById("communityCreateName").value.trim();
+  const description=document.getElementById("communityCreateDescription").value.trim();
+  const isPublic=document.getElementById("communityCreatePublic").checked;
+  const submit=document.getElementById("communityCreateSubmit");
+  const errorBox=document.getElementById("communityCreateError");
+  if(!title){errorBox.textContent="Добавь название.";document.getElementById("communityCreateName").focus();return;}
+  if(title.length>80){errorBox.textContent="Название должно быть короче 80 символов.";return;}
+  submit.disabled=true;submit.textContent="Создаём…";errorBox.textContent="";
+  try{
+    let memberIds=[];
+    if(pendingCommunityKind==="group"){
+      const usernames=document.getElementById("communityCreateMembers").value.trim();
+      if(usernames){
+        for(const raw of usernames.split(/[,,;\s]+/)){
+          const username=cleanUsername(raw);
+          if(!username)continue;
+          const {data,error}=await db.from("profiles").select("id").eq("username",username).maybeSingle();
+          if(error||!data)throw new Error("Не найден пользователь @"+username);
+          if(data.id!==currentUser.id&&!memberIds.includes(data.id))memberIds.push(data.id);
+        }
       }
     }
+    const kind=pendingCommunityKind;
+    const {data,error}=await db.rpc("create_community_conversation",{
+      p_kind:kind,p_title:title,p_description:description,p_is_public:isPublic,p_member_ids:memberIds
+    });
+    if(error)throw error;
+    closeCommunityCreate();
+    await loadChats();
+    const {data:conversation,error:loadError}=await db.from("conversations")
+      .select("id,kind,title,description,avatar_url,is_public,created_by").eq("id",data).single();
+    if(loadError||!conversation)throw loadError||new Error("Сообщество создано, но не удалось открыть его.");
+    const person={id:data,username:conversation.title,avatar_url:conversation.avatar_url,bio:conversation.description,kind};
+    await openChat(data,person,conversation);
+  }catch(error){
+    errorBox.textContent=error.message||"Не удалось создать сообщество.";
+    submit.disabled=false;submit.textContent=pendingCommunityKind==="group"?"Создать группу":"Создать канал";
   }
-  const {data,error}=await db.rpc("create_community_conversation",{
-    p_kind:kind,p_title:title.trim(),p_description:description,p_is_public:isPublic,p_member_ids:memberIds
-  });
-  if(error){alert("Не удалось создать: "+error.message);return;}
-  await loadChats();
-  const {data:conversation}=await db.from("conversations")
-    .select("id,kind,title,description,avatar_url,is_public,created_by").eq("id",data).single();
-  const person={id:data,username:conversation.title,avatar_url:conversation.avatar_url,bio:conversation.description,kind};
-  await openChat(data,person,conversation);
 }
 
 async function discoverChannels(){
