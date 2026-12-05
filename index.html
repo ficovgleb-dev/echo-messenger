@@ -1053,10 +1053,43 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,[role="button"]:
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+/* ECHO entrance animation */
+.echo-intro{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#263d78 0%,#111b36 43%,#080d1b 100%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .42s ease,visibility .42s ease}
+.echo-intro.is-active{opacity:1;visibility:visible;pointer-events:auto}
+.echo-intro::before,.echo-intro::after{content:"";position:absolute;width:min(78vw,420px);aspect-ratio:1;border:1px solid rgba(151,183,255,.2);border-radius:50%;animation:echoOrbit 3.2s ease-out infinite}
+.echo-intro::after{width:min(94vw,520px);animation-delay:.28s;border-color:rgba(160,129,255,.16)}
+.echo-intro-glow{position:absolute;width:min(68vw,330px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(83,137,255,.34),rgba(115,86,255,.12) 48%,transparent 72%);filter:blur(8px);animation:echoGlow 2.2s ease-in-out infinite alternate}
+.echo-intro-content{position:relative;display:flex;flex-direction:column;align-items:center;gap:15px;animation:echoEnter .8s cubic-bezier(.18,.8,.25,1) both}
+.echo-intro-mark{width:104px;height:104px;display:grid;place-items:center;border-radius:32px;color:#fff;font-size:58px;font-weight:900;letter-spacing:-5px;background:linear-gradient(145deg,#69a5ff 0%,#536ff0 48%,#925cff 100%);box-shadow:0 18px 65px rgba(77,117,255,.42),inset 0 1px 0 rgba(255,255,255,.45);animation:echoMark 2s cubic-bezier(.2,.8,.2,1) both}
+.echo-intro-name{font-size:30px;font-weight:900;letter-spacing:8px;color:#fff;padding-left:8px;animation:echoText .8s .25s ease both}
+.echo-intro-caption{font-size:10px;font-weight:700;letter-spacing:3px;color:rgba(225,234,255,.68);animation:echoText .8s .42s ease both}
+.echo-intro-dots{display:flex;gap:6px;margin-top:8px}
+.echo-intro-dots i{width:5px;height:5px;border-radius:50%;background:#a9c5ff;animation:echoDot .9s ease-in-out infinite}
+.echo-intro-dots i:nth-child(2){animation-delay:.14s}.echo-intro-dots i:nth-child(3){animation-delay:.28s}
+@keyframes echoOrbit{0%{transform:scale(.62);opacity:0}35%{opacity:1}100%{transform:scale(1.16);opacity:0}}
+@keyframes echoGlow{from{transform:scale(.84);opacity:.65}to{transform:scale(1.12);opacity:1}}
+@keyframes echoEnter{from{opacity:0;transform:translateY(16px) scale(.88)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes echoMark{0%{transform:rotate(-12deg) scale(.65);opacity:0}65%{transform:rotate(3deg) scale(1.06);opacity:1}100%{transform:rotate(0) scale(1)}}
+@keyframes echoText{from{opacity:0;transform:translateY(8px);letter-spacing:5px}to{opacity:1;transform:translateY(0)}}
+@keyframes echoDot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-6px);opacity:1}}
+@media(max-width:430px){.echo-intro-mark{width:92px;height:92px;font-size:52px;border-radius:28px}.echo-intro-name{font-size:27px}}
+@media(prefers-reduced-motion:reduce){.echo-intro,.echo-intro *{animation:none!important;transition:none!important}}
+
 </style>
 </head>
 
 <body>
+
+<div id="echoIntro" class="echo-intro" aria-hidden="true">
+  <div class="echo-intro-glow"></div>
+  <div class="echo-intro-content">
+    <div class="echo-intro-mark">E</div>
+    <div class="echo-intro-name">ECHO</div>
+    <div class="echo-intro-caption">ТВОЁ ПРОСТРАНСТВО ОБЩЕНИЯ</div>
+    <div class="echo-intro-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+  </div>
+</div>
 
 <!-- ЭКРАН ВХОДА -->
 <div id="authScreen" class="auth-wrap">
@@ -1501,7 +1534,18 @@ async function restoreSession(){
 }
 
 // ЗАПУСК ПРИЛОЖЕНИЯ
+async function playEchoIntro(){
+  const intro=document.getElementById("echoIntro");
+  if(!intro)return;
+  intro.classList.add("is-active");
+  const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  await new Promise(resolve=>setTimeout(resolve,reduced?80:2200));
+  intro.classList.remove("is-active");
+  await new Promise(resolve=>setTimeout(resolve,reduced?0:430));
+}
+
 async function enterApp(){
+  await playEchoIntro();
   document.getElementById("authScreen").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
 
