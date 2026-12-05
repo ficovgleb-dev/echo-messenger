@@ -1442,9 +1442,38 @@ async function enterApp(){
   showTab("chats");
   await loadChats();
   await setupEchoMessageNotifications();
+  await openEchoPushTarget();
   await loadStories();
   await setupCallListeners();
   startScheduledMessageWorker();
+}
+
+// Переход из системного Push-уведомления к нужному чату и сообщению
+async function openEchoPushTarget(){
+  const params=new URLSearchParams(window.location.search);
+  const conversationId=params.get("echoConversation");
+  const messageId=params.get("echoMessage");
+  if(!conversationId||!currentUser)return;
+  params.delete("echoConversation");params.delete("echoMessage");
+  const cleanUrl=window.location.pathname+(params.toString()?"?"+params.toString():"")+window.location.hash;
+  try{history.replaceState({},document.title,cleanUrl);}catch(_){}
+  const {data:conversation,error}=await db.from("conversations").select("*").eq("id",conversationId).maybeSingle();
+  if(error||!conversation)return;
+  const {data:members}=await db.from("conversation_members").select("user_id").eq("conversation_id",conversationId);
+  const peerId=(members||[]).find(member=>member.user_id!==currentUser.id)?.user_id;
+  let person;
+  if(conversation.kind==="direct"&&peerId){
+    const {data:profile}=await db.from("profiles").select("id,username,avatar_url,bio,last_seen,status_text,status_emoji").eq("id",peerId).maybeSingle();
+    if(!profile)return;
+    person=profile;
+  }else{
+    person={id:conversation.id,username:conversation.title||(conversation.kind==="group"?"Группа":"Канал"),avatar_url:conversation.avatar_url,bio:conversation.description,kind:conversation.kind};
+  }
+  await openChat(conversationId,person,conversation);
+  if(messageId){
+    const target=document.querySelector('[data-message-id="'+messageId+'"]');
+    if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("message-highlight");setTimeout(()=>target.classList.remove("message-highlight"),2600);}
+  }
 }
 
 // ГЛОБАЛЬНОЕ АДМИНИСТРИРОВАНИЕ ECHO
