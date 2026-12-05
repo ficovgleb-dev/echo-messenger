@@ -1994,18 +1994,40 @@ function resizeEchoAIInput(){
 function handleEchoAIKey(event){
   if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendEchoAIMessage();}
 }
-function sendEchoAIMessage(){
+async function sendEchoAIMessage(){
   const input=document.getElementById("echoAiInput");
-  const value=input.value.trim();if(!value)return;
+  const send=document.getElementById("echoAiSend");
+  const value=input.value.trim();
+  if(!value||send.disabled)return;
+  if(!currentUser){alert("Войди в ECHO, чтобы пользоваться помощником.");return;}
   const history=getEchoAIHistory();
-  history.push({role:"user",content:value,time:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})});
+  const prior=history.filter(item=>item.role==="user"||item.role==="assistant").slice(-18);
+  const pending={role:"user",content:value,time:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})};
+  history.push(pending);
   try{localStorage.setItem(echoAIStorageKey(),JSON.stringify(history.slice(-100)));}catch(error){console.warn("Could not save ECHO AI history",error);}
-  input.value="";resizeEchoAIInput();renderEchoAIHistory();
+  input.value="";resizeEchoAIInput();input.disabled=true;send.disabled=true;
   const messages=document.getElementById("echoAiMessages");
-  const notice=document.createElement("div");notice.className="echo-ai-empty";
-  notice.textContent="Сообщение сохранено. Подключение языковой модели ECHO AI будет следующим этапом — пока я не отправляю фиктивные ответы.";
-  messages.appendChild(notice);
+  const typing=document.createElement("div");typing.className="echo-ai-empty";typing.id="echoAiTyping";typing.textContent="ECHO AI печатает…";messages.appendChild(typing);
+  document.getElementById("echoAiWelcome").classList.add("hidden");
+  document.getElementById("echoAiSuggestions").classList.add("hidden");
   document.getElementById("echoAiBody").scrollTop=document.getElementById("echoAiBody").scrollHeight;
+  try{
+    const requestMessages=[...prior,{role:"user",content:value}].map(item=>({role:item.role,content:String(item.content||"").slice(0,4000)}));
+    const {data,error}=await db.functions.invoke("echo-ai",{body:{messages:requestMessages}});
+    if(error)throw new Error(error.message||"Не удалось связаться с ECHO AI");
+    if(data?.error)throw new Error(data.error);
+    const answer=String(data?.reply||"").trim();
+    if(!answer)throw new Error("Помощник вернул пустой ответ. Попробуй ещё раз.");
+    history.push({role:"assistant",content:answer,time:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})});
+    try{localStorage.setItem(echoAIStorageKey(),JSON.stringify(history.slice(-100)));}catch(storageError){console.warn("Could not save ECHO AI reply",storageError);}
+  }catch(error){
+    console.error("ECHO AI request failed:",error);
+    history.push({role:"assistant",content:"Не удалось получить ответ: "+(error.message||"ошибка подключения")+". Проверь подключение AI в настройках сервера и попробуй снова.",time:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})});
+    try{localStorage.setItem(echoAIStorageKey(),JSON.stringify(history.slice(-100)));}catch(storageError){console.warn("Could not save ECHO AI error",storageError);}
+  }finally{
+    document.getElementById("echoAiTyping")?.remove();
+    input.disabled=false;send.disabled=false;renderEchoAIHistory();input.focus();
+  }
 }
 function clearEchoAIChat(){
   if(!confirm("Начать новый диалог? Текущая история ECHO AI будет очищена на этом устройстве."))return;
