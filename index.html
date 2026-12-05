@@ -2884,7 +2884,7 @@ async function manageConversation(){
   const admin=owner || currentChatRole==="admin";
   const items=[
     {icon:"✎",label:"Название и описание",sub:"Изменить информацию о сообществе",action:"edit",disabled:!admin},
-    ...(currentChatInfo.kind==="group" ? [{icon:"🔒",label:currentChatInfo.admins_only_messages?"Разрешить писать всем":"Писать могут только администраторы",sub:currentChatInfo.admins_only_messages?"Сейчас участники могут только читать":"Ограничить отправку сообщений для обычных участников",action:"toggle-admin-only",disabled:!admin}] : []),
+    ...(currentChatInfo.kind==="group" ? [{icon:currentChatInfo.admins_only_messages?"☑":"🔒",label:currentChatInfo.admins_only_messages?"Разрешить писать всем":"Писать могут только администраторы",sub:currentChatInfo.admins_only_messages?"Сейчас участники могут только читать":"Ограничить отправку сообщений для обычных участников",action:"toggle-admin-only",disabled:!admin}] : currentChatInfo.kind==="channel" ? [{icon:"☑",label:"Писать могут только администраторы",sub:"Для каналов это правило включено всегда",action:"channel-admin-only-info",disabled:!admin}] : []),
     {icon:"▧",label:"Фото сообщества",sub:"Обновить аватар группы или канала",action:"avatar",disabled:!admin},
     {icon:"＋",label:"Добавить участника",sub:"Пригласить человека в сообщество",action:"add",disabled:!admin},
     {icon:"−",label:"Удалить участника",sub:"Управление списком участников",action:"remove",disabled:!admin},
@@ -2909,6 +2909,10 @@ async function runCommunityAction(action){
     document.getElementById("chatTitle").textContent=(currentChatInfo.kind==="group"?"👥 ":"📢 ")+title.trim();
     document.getElementById("chatSubtitle").textContent=description||(currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO");
     await loadChats();return;
+  }
+  if(action==="channel-admin-only-info"){
+    alert("В канале публиковать сообщения могут только создатель и администраторы. Остальные подписчики могут читать публикации.");
+    return;
   }
   if(action==="toggle-admin-only"){
     if(!admin){alert("Только создатель или администратор может менять это правило.");return;}
