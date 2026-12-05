@@ -2014,7 +2014,11 @@ async function sendEchoAIMessage(){
   try{
     const requestMessages=[...prior,{role:"user",content:value}].map(item=>({role:item.role,content:String(item.content||"").slice(0,4000)}));
     const {data,error}=await db.functions.invoke("echo-ai",{body:{messages:requestMessages}});
-    if(error)throw new Error(error.message||"Не удалось связаться с ECHO AI");
+    if(error){
+      let detail=error.message||"Не удалось связаться с ECHO AI";
+      try{if(error.context instanceof Response){const payload=await error.context.clone().json();if(payload?.error)detail=payload.error;}}catch(_){}
+      throw new Error(detail);
+    }
     if(data?.error)throw new Error(data.error);
     const answer=String(data?.reply||"").trim();
     if(!answer)throw new Error("Помощник вернул пустой ответ. Попробуй ещё раз.");
