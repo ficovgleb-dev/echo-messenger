@@ -935,6 +935,30 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
 .echo-notification-toast>button{border:0;background:transparent;color:#8993a5;font-size:23px;padding:3px 6px}
 @keyframes echoToastIn{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(prefers-color-scheme:dark){.echo-notification-toast{background:rgba(24,34,53,.97);color:#f2f6ff;border-color:#ffffff20}.echo-notification-copy span{color:#bdc9dc}}
+
+/* Компактная шапка личного чата: имя остаётся видимым рядом с аватаром */
+@media(max-width:600px){
+  .chat-header{height:68px;min-height:68px;padding:0 7px;gap:5px;flex-wrap:nowrap;}
+  .chat-header>.back-btn{width:26px;min-width:26px;height:38px;padding:0;font-size:25px;flex:0 0 26px;border-radius:10px;}
+  .chat-header>.avatar{width:38px!important;height:38px!important;min-width:38px;flex:0 0 38px;}
+  .chat-header-info{flex:1 1 56px;min-width:0;padding:0;align-self:center;overflow:hidden;}
+  .chat-header-name{font-size:13px;line-height:1.15;letter-spacing:-.3px;white-space:nowrap;text-overflow:ellipsis;}
+  .chat-header-status{font-size:9px;line-height:1.15;margin-top:3px;white-space:nowrap;text-overflow:ellipsis;}
+  .call-actions{gap:3px;flex:0 0 auto;}
+  .call-action{width:40px;min-width:40px;height:40px;padding:3px;border-radius:12px;gap:2px;}
+  .call-action svg{width:16px;height:16px;}
+  .call-action small{font-size:7px;line-height:1;}
+  .chat-header>.icon-btn{width:32px;min-width:32px;height:36px;padding:0;flex:0 0 32px;border-radius:11px;font-size:18px;}
+}
+@media(max-width:380px){
+  .chat-header{gap:3px;padding:0 5px;}
+  .chat-header>.avatar{width:34px!important;height:34px!important;min-width:34px;flex-basis:34px;}
+  .chat-header-info{flex-basis:42px;}
+  .chat-header-name{font-size:12px;}
+  .call-actions{gap:2px;}
+  .call-action{width:36px;min-width:36px;height:38px;}
+  .chat-header>.icon-btn{width:29px;min-width:29px;flex-basis:29px;height:34px;}
+}
 </style>
 </head>
 
