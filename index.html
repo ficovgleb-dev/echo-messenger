@@ -680,9 +680,11 @@ textarea{white-space:pre-wrap;overflow-wrap:anywhere}
 .story-bubble{min-width:0;max-width:76px;white-space:normal}
 .story-name{display:block;max-width:100%;line-height:1.2;overflow-wrap:anywhere}
 .chat-header{min-height:66px;height:auto;max-height:none}
-.chat-header-info{flex:1 1 80px;overflow:hidden}
-.chat-header-name{display:block;white-space:normal;line-height:1.2;overflow-wrap:anywhere}
-.chat-header-status{white-space:normal;line-height:1.25;overflow-wrap:anywhere}
+.chat-header-info{flex:1 1 0%;min-width:0;overflow:hidden}
+.chat-header-name{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;overflow-wrap:normal}
+.chat-header-status{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;overflow-wrap:normal}
+.chat-header-status.is-online{color:#15945d;font-weight:700}
+.chat-header-status.is-online::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#20bd70;margin:0 6px 1px 0;box-shadow:0 0 0 3px rgba(32,189,112,.12)}
 .call-actions{flex:0 0 auto}
 .chat-header>.icon-btn,.chat-header>.back-btn,.chat-header>.avatar{flex:0 0 auto}
 .settings-header{height:auto;min-height:76px;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:center;gap:10px;padding:12px 14px}
@@ -1240,15 +1242,33 @@ function showStatus(id,message){
 }
 
 function formatLastSeen(value){
-  if(!value) return "Недавно в ECHO";
+  if(!value) return "Был(а) недавно";
   const date = new Date(value);
-  if(isNaN(date.getTime())) return "";
+  if(isNaN(date.getTime())) return "Был(а) недавно";
   return "Был(а): " + date.toLocaleString("ru-RU",{
     day:"numeric",
     month:"short",
     hour:"2-digit",
     minute:"2-digit"
   });
+}
+function formatPresence(value){
+  if(!value)return {text:"Был(а) недавно",online:false};
+  const stamp=new Date(value).getTime();
+  if(!Number.isFinite(stamp))return {text:"Был(а) недавно",online:false};
+  const online=Date.now()-stamp<120000;
+  return {text:online?"В сети":formatLastSeen(value),online};
+}
+async function refreshCurrentChatPresence(){
+  if(!currentUser||!currentChatPerson?.id||currentChatInfo?.kind!=="direct")return;
+  const {data,error}=await db.from("profiles").select("last_seen").eq("id",currentChatPerson.id).maybeSingle();
+  if(error||!data)return;
+  currentChatPerson.last_seen=data.last_seen;
+  const subtitle=document.getElementById("chatSubtitle");
+  if(!subtitle||document.getElementById("chatScreen").classList.contains("hidden"))return;
+  const presence=formatPresence(data.last_seen);
+  subtitle.textContent=presence.text;
+  subtitle.classList.toggle("is-online",presence.online);
 }
 
 function formatTime(value){
@@ -1380,6 +1400,15 @@ async function enterApp(){
     data?.avatar_url || "https://placehold.co/120x120?text=ECHO";
 
   await updateLastSeen();
+  if(!window.echoPresenceHeartbeat){
+    window.echoPresenceHeartbeat=setInterval(()=>{
+      if(document.visibilityState==="visible")updateLastSeen();
+      refreshCurrentChatPresence();
+    },30000);
+    document.addEventListener("visibilitychange",()=>{
+      if(document.visibilityState==="visible")updateLastSeen();
+    });
+  }
   await refreshPushStatus();
 
   if(window.lastSeenTimer) clearInterval(window.lastSeenTimer);
@@ -1900,8 +1929,15 @@ async function openChat(conversationId,person,conversation=null){
   document.getElementById("chatAvatar").src =
     person.avatar_url || "https://placehold.co/100x100?text=E";
 
-  document.getElementById("chatSubtitle").textContent =
-    currentChatInfo.kind==="direct" ? (person.status_text ? ((person.status_emoji||"💬")+" "+person.status_text) : (person.bio || formatLastSeen(person.last_seen))) : (currentChatInfo.description || (currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO"));
+  const chatSubtitle=document.getElementById("chatSubtitle");
+  if(currentChatInfo.kind==="direct"){
+    const presence=formatPresence(person.last_seen);
+    chatSubtitle.textContent=presence.text;
+    chatSubtitle.classList.toggle("is-online",presence.online);
+  }else{
+    chatSubtitle.textContent=currentChatInfo.description || (currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO");
+    chatSubtitle.classList.remove("is-online");
+  }
   document.getElementById("callActions").classList.toggle("hidden",currentChatInfo.kind!=="direct");
 
   currentReplyTarget=null;document.getElementById("replyPreview").classList.add("hidden");
