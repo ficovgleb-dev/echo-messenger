@@ -1161,6 +1161,19 @@ body.dark .echo-ai-inputwrap{border-color:var(--border)}
 @media(max-width:600px){.community-create-backdrop{align-items:flex-end;padding:0;background:rgba(7,18,35,.45)}.community-create-modal{width:100%;max-height:92dvh;border-radius:25px 25px 0 0;padding:17px 20px calc(22px + env(safe-area-inset-bottom));border-bottom:0;animation:communitySheetIn .22s ease-out}.community-create-grabber{display:block;width:40px;height:4px;border-radius:5px;background:var(--muted);opacity:.35;margin:0 auto 17px}@keyframes communitySheetIn{from{transform:translateY(28px);opacity:.7}to{transform:translateY(0);opacity:1}}.community-create-close{top:14px;right:18px}.community-create-hero{margin-bottom:18px}}
 @media(prefers-reduced-motion:reduce){.community-create-modal{animation:none}}
 
+
+.community-info-backdrop{position:fixed;inset:0;z-index:95;background:rgba(7,18,35,.5);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:18px}
+.community-info-card{position:relative;width:min(100%,440px);max-height:90dvh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:26px;box-shadow:0 28px 90px #07162b45;animation:communityModalIn .2s ease-out;padding-bottom:18px}
+.community-info-cover{height:105px;background:linear-gradient(125deg,var(--blue),#7c8df5 55%,#6ac9d8);border-radius:25px 25px 0 0}
+.community-info-close{position:absolute;right:15px;top:15px;width:36px;height:36px;border:0;border-radius:50%;background:#ffffffd9;color:#344054;font-size:23px}
+.community-info-profile{text-align:center;padding:0 24px}.community-info-profile img{width:94px;height:94px;object-fit:cover;border-radius:28px;border:5px solid var(--panel);background:var(--soft);margin-top:-48px;box-shadow:0 7px 22px #07162b20}
+.community-info-profile h2{font-size:21px;margin:9px 0 5px;font-weight:850}.community-info-profile p{font-size:13px;line-height:1.45;color:var(--muted);margin:0 auto;max-width:330px;overflow-wrap:anywhere}
+.community-info-meta{font-size:11px;color:var(--muted);margin-top:11px}.community-info-divider{height:1px;background:var(--border);margin:19px 22px 14px}
+.community-info-members-head{display:flex;justify-content:space-between;align-items:center;padding:0 22px 9px;font-size:13px}.community-info-members-head span{color:var(--muted);font-size:12px}
+.community-info-members{padding:0 14px;max-height:230px;overflow:auto}.community-info-member{display:flex;align-items:center;gap:10px;padding:8px;border-radius:13px}.community-info-member img{width:38px;height:38px;border-radius:50%;object-fit:cover;background:var(--soft)}.community-info-member-name{font-size:13px;font-weight:700;flex:1}.community-info-member-role{font-size:10px;color:var(--muted);white-space:nowrap}
+.community-info-done{display:block;width:calc(100% - 36px);margin:15px 18px 0;padding:13px;border:0;border-radius:14px;background:var(--blue);color:white;font-weight:800}
+.chat-header-info[role=button]{cursor:pointer;min-width:0}.chat-header-info[role=button]:active{opacity:.7}
+
 </style>
 </head>
 
@@ -1419,9 +1432,21 @@ body.dark .echo-ai-inputwrap{border-color:var(--border)}
       <input id="communityCreateMembers" class="community-create-input" placeholder="username1, username2" autocomplete="off">
       <p class="community-create-hint">Укажи имена пользователей без @, через запятую</p>
     </div>
-    <label class="community-create-public"><input id="communityCreatePublic" type="checkbox" checked><span class="community-create-checkmark"></span><span><b>Публичное сообщество</b><small>Его смогут найти через поиск ECHO</small></span></label>
+    <label id="communityCreatePublicWrap" class="community-create-public"><input id="communityCreatePublic" type="checkbox" checked><span class="community-create-checkmark"></span><span><b>Публичное сообщество</b><small>Его смогут найти через поиск ECHO</small></span></label>
     <p id="communityCreateError" class="community-create-error" role="alert"></p>
     <button id="communityCreateSubmit" class="community-create-submit" onclick="submitCommunityCreation()">Создать группу</button>
+  </section>
+</div>
+
+<div id="communityInfoBackdrop" class="community-info-backdrop hidden" onclick="if(event.target===this)closeCommunityInfo()">
+  <section class="community-info-card" role="dialog" aria-modal="true" aria-labelledby="communityInfoName">
+    <button class="community-info-close" onclick="closeCommunityInfo()" aria-label="Закрыть">×</button>
+    <div class="community-info-cover"></div>
+    <div class="community-info-profile"><img id="communityInfoAvatar" src="https://placehold.co/160x160?text=E" alt=""><h2 id="communityInfoName">Название группы</h2><p id="communityInfoDescription"></p><div id="communityInfoMeta" class="community-info-meta"></div></div>
+    <div class="community-info-divider"></div>
+    <div class="community-info-members-head"><strong>Участники</strong><span id="communityInfoMemberCount"></span></div>
+    <div id="communityInfoMembers" class="community-info-members"></div>
+    <button class="community-info-done" onclick="closeCommunityInfo()">Готово</button>
   </section>
 </div>
 
@@ -1433,7 +1458,7 @@ body.dark .echo-ai-inputwrap{border-color:var(--border)}
     <button class="back-btn" onclick="closeChat()">‹</button>
     <img id="chatAvatar" class="avatar small"
          src="https://placehold.co/100x100?text=E">
-    <div class="chat-header-info">
+    <div class="chat-header-info" id="chatCommunityInfoTrigger" onclick="openCommunityInfo()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCommunityInfo();}">
       <div id="chatTitle" class="chat-header-name">Чат</div>
       <div id="chatSubtitle" class="chat-header-status">ECHO</div><div id="typingIndicator"></div>
     </div>
@@ -2230,7 +2255,7 @@ async function loadChats(){
 
   for(const member of members){
     const {data:conversation} = await db.from("conversations")
-      .select("id,kind,title,description,avatar_url,is_public,created_by")
+      .select("id,kind,title,description,avatar_url,is_public,created_by,admins_only_messages")
       .eq("id",member.conversation_id).maybeSingle();
     if(!conversation) continue;
 
@@ -2394,10 +2419,12 @@ async function openChat(conversationId,person,conversation=null){
   currentChatRole=membership?.role || "member";
   if(currentChatInfo.created_by===currentUser.id && currentChatRole!=="owner")currentChatRole="owner";
   const channelReadOnly=currentChatInfo.kind==="channel" && !["owner","admin"].includes(currentChatRole);
-  document.getElementById("messageInput").disabled=channelReadOnly;
-  document.getElementById("messageInput").placeholder=channelReadOnly?"Публиковать могут только администраторы":"Сообщение...";
-  document.getElementById("sendButton").disabled=channelReadOnly;
-  document.getElementById("sendButton").style.opacity=channelReadOnly?".45":"1";
+  const groupReadOnly=currentChatInfo.kind==="group" && !!currentChatInfo.admins_only_messages && !["owner","admin"].includes(currentChatRole);
+  const communityReadOnly=channelReadOnly||groupReadOnly;
+  document.getElementById("messageInput").disabled=communityReadOnly;
+  document.getElementById("messageInput").placeholder=channelReadOnly?"Публиковать могут только администраторы":groupReadOnly?"Писать могут только администраторы":"Сообщение...";
+  document.getElementById("sendButton").disabled=communityReadOnly;
+  document.getElementById("sendButton").style.opacity=communityReadOnly?".45":"1";
 
   document.getElementById("app").classList.add("hidden");
   document.getElementById("chatScreen").classList.remove("hidden");
@@ -2706,7 +2733,8 @@ function createCommunity(kind){
   document.getElementById("communityCreateName").value="";
   document.getElementById("communityCreateDescription").value="";
   document.getElementById("communityCreateMembers").value="";
-  document.getElementById("communityCreatePublic").checked=true;
+  document.getElementById("communityCreatePublic").checked=!isGroup;
+  document.getElementById("communityCreatePublicWrap").classList.toggle("hidden",isGroup);
   document.getElementById("communityCreateError").textContent="";
   document.getElementById("communityCreateSubmit").disabled=false;
   document.getElementById("communityCreateSubmit").textContent=isGroup?"Создать группу":"Создать канал";
@@ -2756,6 +2784,35 @@ async function submitCommunityCreation(){
     submit.disabled=false;submit.textContent=pendingCommunityKind==="group"?"Создать группу":"Создать канал";
   }
 }
+
+async function openCommunityInfo(){
+  if(!currentChatInfo||!["group","channel"].includes(currentChatInfo.kind))return;
+  const {data:community,error}=await db.from("conversations").select("id,kind,title,description,avatar_url,is_public,created_by,admins_only_messages").eq("id",currentConversation).single();
+  if(error||!community){alert("Не удалось загрузить информацию о сообществе.");return;}
+  currentChatInfo={...currentChatInfo,...community};
+  document.getElementById("communityInfoName").textContent=community.title||"Сообщество";
+  document.getElementById("communityInfoDescription").textContent=community.description||"Описание пока не добавлено";
+  document.getElementById("communityInfoAvatar").src=community.avatar_url||"https://placehold.co/160x160?text=E";
+  const meta=[community.kind==="group"?"Группа": "Канал",community.is_public?"Публичное":"Приватное",community.admins_only_messages?"Пишут только администраторы": "Сообщения доступны участникам"];
+  document.getElementById("communityInfoMeta").textContent=meta.join(" · ");
+  const {data:members}=await db.from("conversation_members").select("user_id,role,joined_at").eq("conversation_id",currentConversation).order("joined_at",{ascending:true}).limit(100);
+  const ids=(members||[]).map(m=>m.user_id);
+  let profiles=[];
+  if(ids.length){const result=await db.from("profiles").select("id,username,avatar_url").in("id",ids);profiles=result.data||[];}
+  const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
+  const list=document.getElementById("communityInfoMembers");list.innerHTML="";
+  (members||[]).forEach(member=>{
+    const p=byId[member.user_id]||{username:"Участник"};
+    const row=document.createElement("div");row.className="community-info-member";
+    const avatar=document.createElement("img");avatar.src=p.avatar_url||"https://placehold.co/80x80?text=E";avatar.alt="";
+    const name=document.createElement("span");name.className="community-info-member-name";name.textContent="@"+(p.username||"user");
+    const role=document.createElement("span");role.className="community-info-member-role";role.textContent=member.role==="owner"?"Создатель":member.role==="admin"?"Администратор":"Участник";
+    row.append(avatar,name,role);list.appendChild(row);
+  });
+  document.getElementById("communityInfoMemberCount").textContent=(members||[]).length+"";
+  document.getElementById("communityInfoBackdrop").classList.remove("hidden");
+}
+function closeCommunityInfo(){document.getElementById("communityInfoBackdrop").classList.add("hidden");}
 
 async function discoverChannels(){
   const term=prompt("Название публичного канала (оставь пустым, чтобы показать все):","");
@@ -2818,6 +2875,7 @@ async function manageConversation(){
   const admin=owner || currentChatRole==="admin";
   const items=[
     {icon:"✎",label:"Название и описание",sub:"Изменить информацию о сообществе",action:"edit",disabled:!admin},
+    ...(currentChatInfo.kind==="group" ? [{icon:"🔒",label:currentChatInfo.admins_only_messages?"Разрешить писать всем":"Писать могут только администраторы",sub:currentChatInfo.admins_only_messages?"Сейчас участники могут только читать":"Ограничить отправку сообщений для обычных участников",action:"toggle-admin-only",disabled:!admin}] : []),
     {icon:"▧",label:"Фото сообщества",sub:"Обновить аватар группы или канала",action:"avatar",disabled:!admin},
     {icon:"＋",label:"Добавить участника",sub:"Пригласить человека в сообщество",action:"add",disabled:!admin},
     {icon:"−",label:"Удалить участника",sub:"Управление списком участников",action:"remove",disabled:!admin},
@@ -2842,6 +2900,20 @@ async function runCommunityAction(action){
     document.getElementById("chatTitle").textContent=(currentChatInfo.kind==="group"?"👥 ":"📢 ")+title.trim();
     document.getElementById("chatSubtitle").textContent=description||(currentChatInfo.is_public?"Публичный канал":"Сообщество ECHO");
     await loadChats();return;
+  }
+  if(action==="toggle-admin-only"){
+    if(!admin){alert("Только создатель или администратор может менять это правило.");return;}
+    const enabled=!currentChatInfo.admins_only_messages;
+    const {error}=await db.rpc("set_group_admins_only",{p_conversation_id:currentConversation,p_enabled:enabled});
+    if(error){alert("Не удалось изменить права отправки: "+error.message);return;}
+    currentChatInfo.admins_only_messages=enabled;
+    const readOnly=enabled&&!admin;
+    document.getElementById("messageInput").disabled=readOnly;
+    document.getElementById("messageInput").placeholder=readOnly?"Писать могут только администраторы":"Сообщение...";
+    document.getElementById("sendButton").disabled=readOnly;
+    document.getElementById("sendButton").style.opacity=readOnly?".45":"1";
+    alert(enabled?"Теперь писать могут только создатель и администраторы. Остальные участники могут читать сообщения.":"Теперь все участники могут отправлять сообщения.");
+    return;
   }
   if(action==="avatar"){if(admin)await uploadCommunityAvatar();else alert("Недостаточно прав.");return;}
   if(action==="add"||action==="remove"){
