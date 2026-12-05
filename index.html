@@ -1444,8 +1444,10 @@ body.dark .echo-ai-inputwrap{border-color:var(--border)}
     <div class="community-info-cover"></div>
     <div class="community-info-profile"><img id="communityInfoAvatar" src="https://placehold.co/160x160?text=E" alt=""><h2 id="communityInfoName">Название группы</h2><p id="communityInfoDescription"></p><div id="communityInfoMeta" class="community-info-meta"></div></div>
     <div class="community-info-divider"></div>
-    <div class="community-info-members-head"><strong>Участники</strong><span id="communityInfoMemberCount"></span></div>
-    <div id="communityInfoMembers" class="community-info-members"></div>
+    <div id="communityInfoMembersSection">
+      <div class="community-info-members-head"><strong>Участники</strong><span id="communityInfoMemberCount"></span></div>
+      <div id="communityInfoMembers" class="community-info-members"></div>
+    </div>
     <button class="community-info-done" onclick="closeCommunityInfo()">Готово</button>
   </section>
 </div>
@@ -2793,23 +2795,30 @@ async function openCommunityInfo(){
   document.getElementById("communityInfoName").textContent=community.title||"Сообщество";
   document.getElementById("communityInfoDescription").textContent=community.description||"Описание пока не добавлено";
   document.getElementById("communityInfoAvatar").src=community.avatar_url||"https://placehold.co/160x160?text=E";
-  const meta=[community.kind==="group"?"Группа": "Канал",community.is_public?"Публичное":"Приватное",community.admins_only_messages?"Пишут только администраторы": "Сообщения доступны участникам"];
+  const meta=[community.kind==="group"?"Группа":"Канал",community.is_public?"Публичное":"Приватное",community.kind==="group"?(community.admins_only_messages?"Пишут только администраторы":"Писать могут все участники"):"Публикуют администраторы"];
   document.getElementById("communityInfoMeta").textContent=meta.join(" · ");
-  const {data:members}=await db.from("conversation_members").select("user_id,role,joined_at").eq("conversation_id",currentConversation).order("joined_at",{ascending:true}).limit(100);
-  const ids=(members||[]).map(m=>m.user_id);
-  let profiles=[];
-  if(ids.length){const result=await db.from("profiles").select("id,username,avatar_url").in("id",ids);profiles=result.data||[];}
-  const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
-  const list=document.getElementById("communityInfoMembers");list.innerHTML="";
-  (members||[]).forEach(member=>{
-    const p=byId[member.user_id]||{username:"Участник"};
-    const row=document.createElement("div");row.className="community-info-member";
-    const avatar=document.createElement("img");avatar.src=p.avatar_url||"https://placehold.co/80x80?text=E";avatar.alt="";
-    const name=document.createElement("span");name.className="community-info-member-name";name.textContent="@"+(p.username||"user");
-    const role=document.createElement("span");role.className="community-info-member-role";role.textContent=member.role==="owner"?"Создатель":member.role==="admin"?"Администратор":"Участник";
-    row.append(avatar,name,role);list.appendChild(row);
-  });
-  document.getElementById("communityInfoMemberCount").textContent=(members||[]).length+"";
+  const membersSection=document.getElementById("communityInfoMembersSection");
+  membersSection.classList.toggle("hidden",community.kind!=="group");
+  if(community.kind==="group"){
+    const {data:members}=await db.from("conversation_members").select("user_id,role,joined_at").eq("conversation_id",currentConversation).order("joined_at",{ascending:true}).limit(100);
+    const ids=(members||[]).map(m=>m.user_id);
+    let profiles=[];
+    if(ids.length){const result=await db.from("profiles").select("id,username,avatar_url").in("id",ids);profiles=result.data||[];}
+    const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
+    const list=document.getElementById("communityInfoMembers");list.innerHTML="";
+    (members||[]).forEach(member=>{
+      const p=byId[member.user_id]||{username:"Участник"};
+      const row=document.createElement("div");row.className="community-info-member";
+      const avatar=document.createElement("img");avatar.src=p.avatar_url||"https://placehold.co/80x80?text=E";avatar.alt="";
+      const name=document.createElement("span");name.className="community-info-member-name";name.textContent="@"+(p.username||"user");
+      const role=document.createElement("span");role.className="community-info-member-role";role.textContent=member.role==="owner"?"Создатель":member.role==="admin"?"Администратор":"Участник";
+      row.append(avatar,name,role);list.appendChild(row);
+    });
+    document.getElementById("communityInfoMemberCount").textContent=(members||[]).length+"";
+  }else{
+    document.getElementById("communityInfoMembers").innerHTML="";
+    document.getElementById("communityInfoMemberCount").textContent="";
+  }
   document.getElementById("communityInfoBackdrop").classList.remove("hidden");
 }
 function closeCommunityInfo(){document.getElementById("communityInfoBackdrop").classList.add("hidden");}
