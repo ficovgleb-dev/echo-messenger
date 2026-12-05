@@ -959,6 +959,23 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
   .call-action{width:36px;min-width:36px;height:38px;}
   .chat-header>.icon-btn{width:29px;min-width:29px;flex-basis:29px;height:34px;}
 }
+
+/* ECHO media sharing and living profile cover */
+.echo-attach-btn{width:38px;height:38px;flex:0 0 38px;border:0;border-radius:13px;background:var(--soft);color:var(--blue);font-size:20px}
+.echo-media-message{display:block;max-width:min(100%,360px);min-width:0}
+.echo-media-message img,.echo-media-message video{display:block;max-width:100%;max-height:420px;border-radius:14px;object-fit:contain;background:#111}
+.echo-media-file{display:flex;align-items:center;gap:10px;padding:12px;border-radius:13px;background:var(--soft);color:var(--blue);text-decoration:none;overflow-wrap:anywhere}
+.echo-media-tabs{display:flex;gap:7px;overflow:auto;padding:12px 16px;border-bottom:1px solid var(--border)}
+.echo-media-tabs button{border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:999px;padding:8px 13px;white-space:nowrap;font-size:12px}
+.echo-media-tabs button.active{background:var(--soft);border-color:var(--blue);color:var(--blue)}
+.echo-media-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.echo-media-grid img,.echo-media-grid video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:var(--soft)}
+.echo-media-grid a{min-width:0}
+.profile-cover-preview{width:100%;height:112px;border-radius:18px;background:linear-gradient(120deg,#3978e8,#8b6ee8);background-position:center;background-size:cover;margin-bottom:-34px}
+.profile-center{position:relative}
+.profile-center .avatar.large{border:4px solid var(--panel);box-shadow:0 6px 22px #0002}
+@media(max-width:480px){.echo-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.echo-media-message video{max-height:300px}}
+
 </style>
 </head>
 
@@ -1040,6 +1057,7 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
     </div>
 
     <div class="settings-card">
+      <div id="profileCoverPreview" class="profile-cover-preview" aria-label="Обложка профиля"></div>
       <div class="profile-center">
         <img id="avatarPreview" class="avatar large"
              src="https://placehold.co/120x120?text=ECHO" alt="Аватар">
@@ -1049,6 +1067,9 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
 
       <label class="settings-label">Изменить аватарку</label>
       <input id="avatarFile" type="file" accept="image/*">
+      <label class="settings-label">Обложка профиля</label>
+      <input id="coverFile" type="file" accept="image/*">
+      <p class="status">Добавь фотографию-обложку к своему профилю.</p>
 
       <label class="settings-label">Имя пользователя</label>
       <input id="nameInput" placeholder="Имя пользователя" disabled>
@@ -1184,6 +1205,8 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
     <button class="schedule-toggle" onclick="toggleScheduleComposer()" aria-label="Отложенная отправка" title="Отложенная отправка">🕒</button>
     <select id="messageExpiry" class="message-expiry" title="Время жизни сообщения" aria-label="Время жизни сообщения"><option value="0">∞</option><option value="60">1 мин</option><option value="3600">1 час</option><option value="86400">24 ч</option></select>
     <button class="sticker-toggle" onclick="toggleStickerPicker()" aria-label="Открыть стикеры" title="Стикеры">☺</button>
+    <button class="echo-attach-btn" type="button" onclick="document.getElementById('echoMediaFile').click()" aria-label="Прикрепить фото, видео или файл" title="Прикрепить">＋</button>
+    <input id="echoMediaFile" type="file" accept="image/*,video/mp4,video/webm,application/pdf" class="hidden" onchange="uploadEchoMedia(this.files[0]);this.value=''">
     <input id="messageInput" placeholder="Сообщение..." oninput="broadcastTyping()" onkeydown="if(event.key==='Enter')sendMessage()">
     <button id="voiceCancelButton" class="voice-cancel-btn hidden" onclick="cancelVoiceRecording()" aria-label="Отменить запись" title="Отменить запись">✕</button>
     <button id="voiceButton" class="voice-btn" onclick="toggleVoiceRecording()" aria-label="Записать голосовое сообщение" title="Записать голосовое сообщение">🎙</button>
@@ -1197,6 +1220,13 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
 <div id="sharedMediaOverlay" class="shared-media-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sharedMediaTitle">
   <div class="shared-media-panel">
     <div class="shared-media-header"><button type="button" onclick="closeSharedMedia()" aria-label="Назад">←</button><div><strong id="sharedMediaTitle">Материалы чата</strong><small>Ссылки и медиа из переписки</small></div><button type="button" onclick="closeSharedMedia()" aria-label="Закрыть">×</button></div>
+    <div id="sharedMediaTabs" class="echo-media-tabs">
+      <button class="active" data-media-filter="all" onclick="filterSharedMedia('all',this)">Все</button>
+      <button data-media-filter="photos" onclick="filterSharedMedia('photos',this)">Фото</button>
+      <button data-media-filter="videos" onclick="filterSharedMedia('videos',this)">Видео</button>
+      <button data-media-filter="files" onclick="filterSharedMedia('files',this)">Файлы</button>
+      <button data-media-filter="links" onclick="filterSharedMedia('links',this)">Ссылки</button>
+    </div>
     <div id="sharedMediaList" class="shared-media-list"><div class="empty">Загружаем материалы…</div></div>
   </div>
 </div>
@@ -1403,7 +1433,7 @@ async function enterApp(){
 
   const {data,error} = await db
     .from("profiles")
-    .select("username,avatar_url,bio,last_seen,status_text,status_emoji")
+    .select("username,avatar_url,cover_url,bio,last_seen,status_text,status_emoji")
     .eq("id",currentUser.id)
     .maybeSingle();
 
@@ -1422,6 +1452,8 @@ async function enterApp(){
 
   document.getElementById("avatarPreview").src =
     data?.avatar_url || "https://placehold.co/120x120?text=ECHO";
+  const coverPreview=document.getElementById("profileCoverPreview");
+  if(coverPreview)coverPreview.style.backgroundImage=data?.cover_url?'url("'+String(data.cover_url).replace(/["\\]/g,"")+'")':"";
 
   await updateLastSeen();
   if(!window.echoPresenceHeartbeat){
@@ -1924,36 +1956,51 @@ function filterMessagesInChat(){
   }else if(empty)empty.remove();
 }
 function closeSharedMedia(){document.getElementById("sharedMediaOverlay")?.classList.add("hidden");}
+let echoSharedMediaItems=[];
+function filterSharedMedia(filter,button){
+  document.querySelectorAll("#sharedMediaTabs button").forEach(b=>b.classList.toggle("active",b===button));
+  document.querySelectorAll("#sharedMediaList [data-media-kind]").forEach(el=>el.classList.toggle("hidden",filter!=="all"&&el.dataset.mediaKind!==filter));
+}
 async function openSharedMedia(){
   const overlay=document.getElementById("sharedMediaOverlay"),list=document.getElementById("sharedMediaList");
   if(!overlay||!list||!currentConversation)return;
-  overlay.classList.remove("hidden");list.innerHTML='<div class="empty">Ищем ссылки и медиа…</div>';
-  const {data,error}=await db.from("messages").select("id,content,created_at,sender_id,deleted_at").eq("conversation_id",currentConversation).order("created_at",{ascending:false}).limit(300);
+  overlay.classList.remove("hidden");list.innerHTML='<div class="empty">Загружаем общие материалы…</div>';
+  const {data,error}=await db.from("messages").select("id,content,created_at,sender_id,deleted_at").eq("conversation_id",currentConversation).order("created_at",{ascending:false}).limit(500);
   if(error){list.textContent="Не удалось загрузить материалы: "+error.message;return;}
-  list.innerHTML="";
+  echoSharedMediaItems=[];
   const urlPattern=/https?:\/\/[^\s<>"']+/gi;
-  const entries=[];
-  (data||[]).filter(m=>!m.deleted_at&&typeof m.content==="string"&&!isVoiceMessage(m.content)&&!isStickerMessage(m.content)).forEach(m=>{
-    const urls=m.content.match(urlPattern)||[];
-    urls.forEach(raw=>{
-      const url=raw.replace(/[),.!?]+$/,"");
-      if(url&&!entries.some(x=>x.url===url))entries.push({url,created_at:m.created_at,content:m.content});
-    });
-  });
-  if(!entries.length){
-    list.innerHTML='<div class="empty"><div class="empty-icon">▧</div><strong>Пока нет общих ссылок</strong><br><span class="status">Ссылки, которыми поделятся в этом чате, появятся здесь.</span></div>';
-    return;
+  for(const m of (data||[]).filter(x=>!x.deleted_at&&typeof x.content==="string")){
+    if(isEchoMediaMessage(m.content)){
+      const meta=parseEchoMediaMessage(m.content);if(!meta)continue;
+      const kind=(meta.type||"").startsWith("image/")?"photos":(meta.type||"").startsWith("video/")?"videos":"files";
+      const {data:signed}=await db.storage.from("echo-media").createSignedUrl(meta.path,3600);
+      if(signed?.signedUrl)echoSharedMediaItems.push({kind,url:signed.signedUrl,name:meta.name||"Вложение",created_at:m.created_at});
+    }else if(!isVoiceMessage(m.content)&&!isStickerMessage(m.content)){
+      for(const raw of (m.content.match(urlPattern)||[])){
+        const url=raw.replace(/[),.!?]+$/,"");if(url&&!echoSharedMediaItems.some(x=>x.url===url))echoSharedMediaItems.push({kind:"links",url,name:(()=>{try{return new URL(url).hostname.replace(/^www\\./,"");}catch(_){return "Ссылка";}})(),created_at:m.created_at});
+      }
+    }
   }
-  entries.forEach(entry=>{
-    let host="Ссылка";try{host=new URL(entry.url).hostname.replace(/^www\./,"");}catch(_){}
-    const card=document.createElement("div");card.className="shared-media-card";
-    const icon=document.createElement("div");icon.className="shared-media-icon";icon.textContent=/\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(entry.url)?"🖼":"🔗";
-    const copy=document.createElement("div");copy.className="shared-media-copy";
-    const title=document.createElement("strong");title.textContent=host;
-    const link=document.createElement("a");link.href=entry.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=entry.url;
-    const date=document.createElement("small");date.textContent=formatTime(entry.created_at);
-    copy.append(title,link,date);card.append(icon,copy);list.appendChild(card);
-  });
+  list.innerHTML="";
+  if(!echoSharedMediaItems.length){list.innerHTML='<div class="empty"><div class="empty-icon">▧</div><strong>Пока нет общих материалов</strong><br><span class="status">Отправленные фото, видео, файлы и ссылки появятся здесь.</span></div>';return;}
+  for(const entry of echoSharedMediaItems){
+    const card=document.createElement("div");card.className="shared-media-card";card.dataset.mediaKind=entry.kind;
+    if(entry.kind==="photos"||entry.kind==="videos"){
+      const media=entry.kind==="photos"?document.createElement("img"):document.createElement("video");
+      media.src=entry.url;if(entry.kind==="videos"){media.controls=true;media.playsInline=true;}else{media.alt=entry.name;}
+      media.style.cssText="width:100%;max-height:230px;object-fit:cover;border-radius:13px";
+      const wrap=document.createElement("div");wrap.style.cssText="min-width:0;flex:1";wrap.appendChild(media);
+      const date=document.createElement("small");date.textContent=formatTime(entry.created_at);wrap.appendChild(date);card.appendChild(wrap);
+    }else{
+      const icon=document.createElement("div");icon.className="shared-media-icon";icon.textContent=entry.kind==="files"?"📄":"🔗";
+      const copy=document.createElement("div");copy.className="shared-media-copy";
+      const title=document.createElement("strong");title.textContent=entry.name;
+      const link=document.createElement("a");link.href=entry.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=entry.kind==="links"?entry.url:"Открыть файл";
+      const date=document.createElement("small");date.textContent=formatTime(entry.created_at);copy.append(title,link,date);card.append(icon,copy);
+    }
+    list.appendChild(card);
+  }
+  filterSharedMedia("all",document.querySelector('#sharedMediaTabs button[data-media-filter="all"]'));
 }
 
 // ОТКРЫТИЕ ЧАТА
@@ -2103,6 +2150,39 @@ async function loadMessages(){
   filterMessagesInChat();
 }
 
+function isEchoMediaMessage(content){return typeof content==="string"&&content.startsWith("[[echo-media:")&&content.endsWith("]]");}
+function parseEchoMediaMessage(content){try{return JSON.parse(decodeURIComponent(content.slice(13,-2)));}catch(_){return null;}}
+async function renderEchoMediaMessage(container,content){
+  const meta=parseEchoMediaMessage(content);if(!meta?.path)return;
+  const wrap=document.createElement("div");wrap.className="echo-media-message";container.appendChild(wrap);
+  const {data,error}=await db.storage.from("echo-media").createSignedUrl(meta.path,3600);
+  if(error||!data?.signedUrl){wrap.textContent="Не удалось загрузить вложение.";return;}
+  if((meta.type||"").startsWith("image/")){
+    const img=document.createElement("img");img.src=data.signedUrl;img.alt=meta.name||"Фото";img.loading="lazy";img.onclick=()=>window.open(data.signedUrl,"_blank","noopener");wrap.appendChild(img);
+  }else if((meta.type||"").startsWith("video/")){
+    const video=document.createElement("video");video.src=data.signedUrl;video.controls=true;video.playsInline=true;video.preload="metadata";wrap.appendChild(video);
+  }else{
+    const link=document.createElement("a");link.className="echo-media-file";link.href=data.signedUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="📄 "+(meta.name||"Открыть файл");wrap.appendChild(link);
+  }
+}
+async function uploadEchoMedia(file){
+  if(!file||!currentConversation||!currentUser)return;
+  const status=document.getElementById("messageStatus");
+  const allowed=file.type.startsWith("image/")||file.type.startsWith("video/")||file.type==="application/pdf";
+  if(!allowed){status.textContent="Можно отправлять изображения, видео и PDF.";return;}
+  if(file.size>50*1024*1024){status.textContent="Максимальный размер файла — 50 МБ.";return;}
+  if(document.getElementById("messageInput").disabled){status.textContent="В этом чате нельзя отправлять вложения.";return;}
+  status.textContent="Загружаем вложение…";
+  const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-90)||"file";
+  const path=currentConversation+"/"+currentUser.id+"/"+Date.now()+"_"+safeName;
+  const {error:uploadError}=await db.storage.from("echo-media").upload(path,file,{contentType:file.type,upsert:false});
+  if(uploadError){status.textContent="Не удалось загрузить: "+uploadError.message;return;}
+  const marker="[[echo-media:"+encodeURIComponent(JSON.stringify({path,name:file.name,type:file.type,size:file.size}))+"]]";
+  const {error:sendError}=await db.from("messages").insert({conversation_id:currentConversation,sender_id:currentUser.id,content:marker,reply_to_message_id:currentReplyTarget?.id||null,expires_at:null});
+  if(sendError){status.textContent="Файл загружен, но сообщение не отправилось: "+sendError.message;return;}
+  cancelReply();status.textContent="Вложение отправлено ❤️";
+}
+
 // ОТОБРАЖЕНИЕ СООБЩЕНИЯ
 function isVoiceMessage(content){return typeof content==="string" && /^\[\[\s*echo[-_]voice\s*:[\s\S]*\]\]$/i.test(content.trim());}
 async function renderVoiceMessage(container,content){
@@ -2171,6 +2251,7 @@ function addMessage(message,scroll=true){
   const stickerMessage=!message.deleted_at && isStickerMessage(message.content);
   if(voiceMessage)renderVoiceMessage(content,message.content);
   else if(stickerMessage){const sticker=document.createElement("div");sticker.className="sticker-message";sticker.textContent=stickerValue(message.content);content.appendChild(sticker);}
+  else if(!message.deleted_at&&isEchoMediaMessage(message.content))renderEchoMediaMessage(content,message.content);
   else content.textContent = message.deleted_at ? "Сообщение удалено" : message.content;
   if(message.deleted_at) item.classList.add("deleted");
 
@@ -3120,10 +3201,12 @@ async function saveProfile(){
   const statusEmoji=document.getElementById("statusEmojiInput").value.trim()||"💬";
   if(statusText.length>80 || statusEmoji.length>8){status.textContent="Статус слишком длинный.";return;}
   const file = document.getElementById("avatarFile").files[0];
+  const coverFile=document.getElementById("coverFile")?.files?.[0]||null;
 
   status.textContent = "Сохраняем профиль...";
 
   let avatarUrl = null;
+  let coverUrl = null;
 
   if(file){
     if(!file.type.startsWith("image/")){
@@ -3158,8 +3241,18 @@ async function saveProfile(){
     avatarUrl = publicData.publicUrl;
   }
 
+  if(coverFile){
+    if(!coverFile.type.startsWith("image/")||coverFile.size>8*1024*1024){status.textContent="Обложка должна быть изображением до 8 МБ.";return;}
+    const ext=(coverFile.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
+    const path=currentUser.id+"/cover_"+Date.now()+"."+ext;
+    const {error:coverError}=await db.storage.from("avatars").upload(path,coverFile,{contentType:coverFile.type,upsert:false});
+    if(coverError){status.textContent="Не удалось загрузить обложку: "+coverError.message;return;}
+    coverUrl=db.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+  }
+
   const updateData = {bio:bio,status_text:statusText,status_emoji:statusEmoji};
   if(avatarUrl) updateData.avatar_url = avatarUrl;
+  if(coverUrl) updateData.cover_url = coverUrl;
 
   const {error} = await db
     .from("profiles")
@@ -3174,7 +3267,8 @@ async function saveProfile(){
   if(avatarUrl){
     document.getElementById("avatarPreview").src = avatarUrl;
   }
-
+  if(coverUrl){const cover=document.getElementById("profileCoverPreview");if(cover)cover.style.backgroundImage='url("'+coverUrl+'")';}
+  document.getElementById("coverFile").value = "";
   document.getElementById("avatarFile").value = "";
   status.textContent = "Профиль сохранён! ❤️";
   if(currentUser)await loadChats();
