@@ -1960,7 +1960,8 @@ async function setupEchoMessageNotifications(){
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},async payload=>{
       const message=payload.new;
       if(!message||message.sender_id===currentUser.id)return;
-      if(message.conversation_id===currentConversation&&!document.hidden)return;
+      if(document.hidden)return; // Background delivery is handled by the Web Push service.
+      if(message.conversation_id===currentConversation)return;
       try{
         const [{data:profile},{data:conversation}]=await Promise.all([
           db.from("profiles").select("id,username,avatar_url").eq("id",message.sender_id).maybeSingle(),
@@ -1977,12 +1978,7 @@ async function setupEchoMessageNotifications(){
         }
         let preview=message.deleted_at?"Сообщение удалено":(isVoiceMessage(message.content)?"🎙 Голосовое сообщение":(isStickerMessage(message.content)?"Стикер":String(message.content||"Сообщение")));
         if(preview.length>180)preview=preview.slice(0,177)+"…";
-        if("Notification" in window&&Notification.permission==="granted"){
-          const notification=new Notification(senderName,{body:preview,icon:profile?.avatar_url||conversation.avatar_url||"./echo-icon.svg",tag:"echo-"+message.id});
-          notification.onclick=async()=>{window.focus();if(person)await openChat(message.conversation_id,person,conversation);notification.close();};
-        }else{
-          showEchoMessageToast(senderName,preview,message.conversation_id,person,conversation);
-        }
+        showEchoMessageToast(senderName,preview,message.conversation_id,person,conversation);
       }catch(error){console.warn("ECHO message notification:",error);}
     }).subscribe();
 }
