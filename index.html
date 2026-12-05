@@ -1534,9 +1534,23 @@ async function restoreSession(){
 }
 
 // ЗАПУСК ПРИЛОЖЕНИЯ
+function echoIntroIsDue(){
+  const key="echo-intro-last-shown";
+  const today=new Date().toLocaleDateString("en-CA");
+  try{
+    const previous=localStorage.getItem(key);
+    if(previous===today)return false;
+    localStorage.setItem(key,today);
+    return true;
+  }catch(error){
+    console.warn("ECHO intro daily preference unavailable:",error);
+    return true;
+  }
+}
+
 async function playEchoIntro(){
   const intro=document.getElementById("echoIntro");
-  if(!intro)return;
+  if(!intro||!echoIntroIsDue())return;
   intro.classList.add("is-active");
   const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   await new Promise(resolve=>setTimeout(resolve,reduced?80:2200));
