@@ -1201,6 +1201,11 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
     <input id="scheduledAt" type="datetime-local" aria-label="Дата и время отправки">
     <button onclick="scheduleMessage()">Запланировать</button>
   </div>
+  <div id="scheduledMessagesPanel" class="schedule-compose hidden" style="display:block">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong>Запланированные сообщения</strong><button type="button" class="secondary" onclick="toggleScheduledMessages(false)">Закрыть</button></div>
+    <div id="scheduledMessagesList" class="status">Загружаем…</div>
+  </div>
+  <div style="padding:0 12px 6px"><button type="button" class="secondary" onclick="toggleScheduledMessages()" style="font-size:12px;padding:7px 11px">🕒 Мои запланированные</button></div>
   <div class="message-compose">
     <button class="schedule-toggle" onclick="toggleScheduleComposer()" aria-label="Отложенная отправка" title="Отложенная отправка">🕒</button>
     <select id="messageExpiry" class="message-expiry" title="Время жизни сообщения" aria-label="Время жизни сообщения"><option value="0">∞</option><option value="60">1 мин</option><option value="3600">1 час</option><option value="86400">24 ч</option></select>
@@ -2712,6 +2717,29 @@ async function viewStoryGroup(stories,profile){
 function closeStoryViewer(){document.getElementById("storyViewer").classList.add("hidden");document.getElementById("storyViewerMedia").innerHTML="";}
 
 // ОТПРАВКА СООБЩЕНИЯ
+async function toggleScheduledMessages(force){
+  const panel=document.getElementById("scheduledMessagesPanel");
+  const open=typeof force==="boolean"?force:panel.classList.contains("hidden");
+  panel.classList.toggle("hidden",!open);
+  if(!open)return;
+  await loadScheduledMessages();
+}
+async function loadScheduledMessages(){
+  const list=document.getElementById("scheduledMessagesList");if(!list||!currentUser)return;
+  list.textContent="Загружаем…";
+  const {data,error}=await db.from("echo_scheduled_messages").select("id,content,scheduled_for,status").eq("sender_id",currentUser.id).eq("conversation_id",currentConversation).eq("status","pending").order("scheduled_for",{ascending:true}).limit(30);
+  if(error){list.textContent="Не удалось загрузить: "+error.message;return;}
+  list.innerHTML="";
+  if(!data?.length){list.textContent="Пока нет запланированных сообщений.";return;}
+  data.forEach(row=>{
+    const card=document.createElement("div");card.className="shared-media-card";
+    const copy=document.createElement("div");copy.className="shared-media-copy";
+    const title=document.createElement("strong");title.textContent=new Date(row.scheduled_for).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+    const body=document.createElement("span");body.textContent=row.content;body.style.cssText="display:block;overflow-wrap:anywhere;font-size:13px;margin-top:4px";
+    const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary";cancel.textContent="Отменить";cancel.onclick=async()=>{if(!confirm("Отменить запланированное сообщение?"))return;const {error:deleteError}=await db.from("echo_scheduled_messages").delete().eq("id",row.id).eq("sender_id",currentUser.id).eq("status","pending");if(deleteError){alert("Не удалось отменить: "+deleteError.message);return;}await loadScheduledMessages();};
+    copy.append(title,body);card.append(copy,cancel);list.appendChild(card);
+  });
+}
 function toggleScheduleComposer(){
   const panel=document.getElementById("scheduleComposer");
   panel.classList.toggle("hidden");
