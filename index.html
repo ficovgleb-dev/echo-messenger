@@ -1076,6 +1076,37 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,[role="button"]:
 @media(max-width:430px){.echo-intro-mark{width:92px;height:92px;font-size:52px;border-radius:28px}.echo-intro-name{font-size:27px}}
 @media(prefers-reduced-motion:reduce){.echo-intro,.echo-intro *{animation:none!important;transition:none!important}}
 
+
+/* ECHO AI — Telegram-inspired assistant screen */
+.echo-ai-screen{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;color:var(--text);max-width:850px;margin:0 auto;box-shadow:0 0 40px #172b4d12}
+.echo-ai-top{height:64px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--border);box-shadow:0 2px 8px #172b4d08}
+.echo-ai-back{width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--blue);font-size:28px;display:grid;place-items:center}
+.echo-ai-avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:21px;font-weight:850;background:linear-gradient(145deg,#56a8ff,#3978e8);box-shadow:0 3px 10px #3978e833}
+.echo-ai-headcopy{min-width:0;flex:1}.echo-ai-title{font-size:16px;font-weight:750;line-height:1.2}.echo-ai-status{font-size:12px;color:#36a66a;margin-top:3px;display:flex;align-items:center;gap:5px}.echo-ai-status:before{content:"";width:7px;height:7px;border-radius:50%;background:#35b779}
+.echo-ai-more{border:0;background:transparent;color:var(--muted);font-size:23px;width:38px;height:38px;border-radius:50%}
+.echo-ai-body{flex:1;min-height:0;overflow-y:auto;padding:20px 14px 18px;background-color:var(--bg);background-image:radial-gradient(#9bb6d31c .8px,transparent .8px);background-size:18px 18px}
+.echo-ai-welcome{max-width:520px;margin:7vh auto 24px;text-align:center}
+.echo-ai-bigavatar{width:76px;height:76px;margin:0 auto 15px;border-radius:26px;display:grid;place-items:center;background:linear-gradient(145deg,#61b3ff,#3978e8 70%,#275ac4);color:white;font-size:39px;font-weight:900;box-shadow:0 9px 24px #3978e83b}
+.echo-ai-welcome h2{font-size:23px;margin:0 0 8px;letter-spacing:-.4px}.echo-ai-welcome p{margin:0 auto;color:var(--muted);font-size:14px;line-height:1.55;max-width:340px}
+.echo-ai-note{display:inline-block;margin-top:17px;padding:7px 12px;border-radius:12px;background:var(--soft);color:var(--blue);font-size:11px;font-weight:650}
+.echo-ai-suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;max-width:520px;margin:0 auto}
+.echo-ai-suggestion{border:1px solid var(--border);background:var(--panel);border-radius:16px;padding:12px;text-align:left;color:var(--text);box-shadow:0 2px 8px #172b4d06;min-height:70px}
+.echo-ai-suggestion strong{display:block;font-size:12px;margin-bottom:4px}.echo-ai-suggestion span{font-size:11px;color:var(--muted);line-height:1.35}
+.echo-ai-date{text-align:center;margin:10px 0 18px}.echo-ai-date span{background:#8493a533;color:var(--muted);font-size:10px;font-weight:700;padding:5px 10px;border-radius:12px}
+.echo-ai-message{max-width:min(82%,540px);width:fit-content;margin:9px 0;padding:10px 13px 7px;border-radius:16px;background:var(--panel);box-shadow:0 1px 2px #172b4d12;font-size:14px;line-height:1.48;white-space:pre-wrap;overflow-wrap:anywhere}
+.echo-ai-message.user{margin-left:auto;background:#d9fdd3;color:#193b2a;border-bottom-right-radius:5px}
+body.dark .echo-ai-message.user{background:#285b4c;color:#effff8}
+.echo-ai-message.assistant{border-bottom-left-radius:5px}.echo-ai-message small{display:block;text-align:right;font-size:10px;color:#8b9b9b;margin-top:4px}
+.echo-ai-footer{flex-shrink:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--border)}
+.echo-ai-compose{display:flex;align-items:flex-end;gap:9px;max-width:700px;margin:0 auto}
+.echo-ai-inputwrap{flex:1;min-width:0;display:flex;align-items:flex-end;background:var(--bg);border:1px solid var(--border);border-radius:23px;padding:5px 13px;min-height:46px}
+.echo-ai-input{border:0!important;outline:none!important;box-shadow:none!important;background:transparent!important;color:var(--text)!important;resize:none;width:100%;max-height:120px;min-height:32px;padding:7px 0!important;margin:0!important;font-size:15px;line-height:1.35}
+.echo-ai-send{width:46px;height:46px;flex:0 0 46px;border:0;border-radius:50%;background:var(--blue);color:#fff;font-size:20px;box-shadow:0 3px 10px #3978e83b}
+.echo-ai-send:disabled{opacity:.45;box-shadow:none}
+.echo-ai-footnote{text-align:center;color:var(--muted);font-size:10px;margin-top:7px}
+.echo-ai-empty{max-width:520px;margin:8px auto 16px;text-align:center;color:var(--muted);font-size:12px}
+@media(max-width:520px){.echo-ai-screen{max-width:none}.echo-ai-body{padding:16px 11px}.echo-ai-welcome{margin:5vh auto 20px}.echo-ai-suggestions{gap:7px}.echo-ai-suggestion{padding:10px;min-height:66px}.echo-ai-message{max-width:88%}}
+
 </style>
 </head>
 
@@ -1164,6 +1195,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,[role="button"]:
     <div class="settings-header">
       <button class="settings-back" onclick="returnFromSettings()" aria-label="Вернуться назад">← Вернуться</button>
       <div class="settings-title">Настройки</div>
+    </div>
+
+    <div class="settings-card echo-ai-settings-card">
+      <div style="display:flex;align-items:center;gap:13px">
+        <div class="echo-ai-avatar">E</div>
+        <div style="flex:1;min-width:0"><strong>ECHO AI</strong><p class="status" style="margin:4px 0 0">Твой текстовый помощник прямо в мессенджере</p></div>
+        <button class="primary" style="width:auto;margin:0;padding:10px 15px" onclick="openEchoAI('settings')">Открыть</button>
+      </div>
     </div>
 
     <div class="settings-card">
@@ -1266,6 +1305,37 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,[role="button"]:
   </nav>
 
 </div>
+
+  <section id="echoAiScreen" class="echo-ai-screen hidden" aria-label="ECHO AI">
+    <header class="echo-ai-top">
+      <button class="echo-ai-back" onclick="closeEchoAI()" aria-label="Вернуться назад">‹</button>
+      <div class="echo-ai-avatar">E</div>
+      <div class="echo-ai-headcopy"><div class="echo-ai-title">ECHO AI</div><div class="echo-ai-status">Помощник</div></div>
+      <button class="echo-ai-more" onclick="clearEchoAIChat()" title="Новый диалог" aria-label="Новый диалог">⋮</button>
+    </header>
+    <div id="echoAiBody" class="echo-ai-body">
+      <div id="echoAiWelcome" class="echo-ai-welcome">
+        <div class="echo-ai-bigavatar">E</div>
+        <h2>Привет! Я ECHO AI</h2>
+        <p>Твой помощник внутри ECHO. Задавай вопросы, проси объяснить сложную тему или помочь с идеями.</p>
+        <div class="echo-ai-note">✦ Только текстовые ответы · Без генерации изображений</div>
+      </div>
+      <div id="echoAiSuggestions" class="echo-ai-suggestions">
+        <button class="echo-ai-suggestion" onclick="useEchoAISuggestion('Объясни простыми словами, как работает искусственный интеллект')"><strong>💡 Объяснить тему</strong><span>Понятно и без сложных слов</span></button>
+        <button class="echo-ai-suggestion" onclick="useEchoAISuggestion('Помоги придумать интересную идею для проекта')"><strong>✨ Найти идею</strong><span>Мозговой штурм и вдохновение</span></button>
+        <button class="echo-ai-suggestion" onclick="useEchoAISuggestion('Помоги написать красивое сообщение')"><strong>✍️ Написать текст</strong><span>Сообщение, поздравление или письмо</span></button>
+        <button class="echo-ai-suggestion" onclick="useEchoAISuggestion('Расскажи интересный факт')"><strong>🌍 Узнать новое</strong><span>Факты и ответы на вопросы</span></button>
+      </div>
+      <div id="echoAiMessages"></div>
+    </div>
+    <footer class="echo-ai-footer">
+      <div class="echo-ai-compose">
+        <div class="echo-ai-inputwrap"><textarea id="echoAiInput" class="echo-ai-input" rows="1" maxlength="4000" placeholder="Сообщение..." oninput="resizeEchoAIInput()" onkeydown="handleEchoAIKey(event)"></textarea></div>
+        <button id="echoAiSend" class="echo-ai-send" onclick="sendEchoAIMessage()" aria-label="Отправить">➤</button>
+      </div>
+      <div class="echo-ai-footnote">ECHO AI может ошибаться. Проверяй важную информацию.</div>
+    </footer>
+  </section>
 
 
 <!-- КРАСИВОЕ КОНТЕКСТНОЕ МЕНЮ -->
@@ -1840,11 +1910,78 @@ function toggleSearch(){
   document.getElementById("searchInput").focus();
 }
 
+
+let echoAiReturnPage="chats";
+function openEchoAI(from="chats"){
+  echoAiReturnPage=from;
+  closeActionSheet();
+  document.getElementById("echoAiScreen").classList.remove("hidden");
+  document.getElementById("echoAiInput").focus();
+  renderEchoAIHistory();
+}
+function closeEchoAI(){
+  document.getElementById("echoAiScreen").classList.add("hidden");
+  if(echoAiReturnPage==="settings"){
+    document.getElementById("settingsPage").classList.remove("hidden");
+    document.getElementById("bottomNav").classList.add("hidden");
+  }else{
+    showTab(echoAiReturnPage==="favorites"?"favorites":echoAiReturnPage==="contacts"?"contacts":"chats");
+  }
+}
+function echoAIStorageKey(){return "echo-ai-history-"+(currentUser?.id||"guest");}
+function getEchoAIHistory(){try{return JSON.parse(localStorage.getItem(echoAIStorageKey())||"[]");}catch(error){return [];}}
+function renderEchoAIHistory(){
+  const messages=document.getElementById("echoAiMessages");
+  const history=getEchoAIHistory();
+  messages.innerHTML="";
+  document.getElementById("echoAiWelcome").classList.toggle("hidden",history.length>0);
+  document.getElementById("echoAiSuggestions").classList.toggle("hidden",history.length>0);
+  history.forEach(item=>{
+    const bubble=document.createElement("div");
+    bubble.className="echo-ai-message "+(item.role==="user"?"user":"assistant");
+    bubble.textContent=item.content;
+    const time=document.createElement("small");
+    time.textContent=item.time||"";
+    bubble.appendChild(time);
+    messages.appendChild(bubble);
+  });
+  const body=document.getElementById("echoAiBody");
+  body.scrollTop=body.scrollHeight;
+}
+function useEchoAISuggestion(value){
+  const input=document.getElementById("echoAiInput");input.value=value;resizeEchoAIInput();input.focus();
+}
+function resizeEchoAIInput(){
+  const input=document.getElementById("echoAiInput");input.style.height="auto";input.style.height=Math.min(input.scrollHeight,120)+"px";
+}
+function handleEchoAIKey(event){
+  if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendEchoAIMessage();}
+}
+function sendEchoAIMessage(){
+  const input=document.getElementById("echoAiInput");
+  const value=input.value.trim();if(!value)return;
+  const history=getEchoAIHistory();
+  history.push({role:"user",content:value,time:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})});
+  try{localStorage.setItem(echoAIStorageKey(),JSON.stringify(history.slice(-100)));}catch(error){console.warn("Could not save ECHO AI history",error);}
+  input.value="";resizeEchoAIInput();renderEchoAIHistory();
+  const messages=document.getElementById("echoAiMessages");
+  const notice=document.createElement("div");notice.className="echo-ai-empty";
+  notice.textContent="Сообщение сохранено. Подключение языковой модели ECHO AI будет следующим этапом — пока я не отправляю фиктивные ответы.";
+  messages.appendChild(notice);
+  document.getElementById("echoAiBody").scrollTop=document.getElementById("echoAiBody").scrollHeight;
+}
+function clearEchoAIChat(){
+  if(!confirm("Начать новый диалог? Текущая история ECHO AI будет очищена на этом устройстве."))return;
+  localStorage.removeItem(echoAIStorageKey());renderEchoAIHistory();
+}
+
 function openCreateMenu(){
   showActionSheet([
     {icon:"👥",label:"Создать группу",sub:"Общий чат для участников",run:()=>createCommunity("group")},
-    {icon:"📢",label:"Создать канал",sub:"Публикации для подписчиков",run:()=>createCommunity("channel")}
-  ],"Создать в ECHO","Группа или канал");
+    {icon:"📢",label:"Создать канал",sub:"Публикации для подписчиков",run:()=>createCommunity("channel")},
+    {separator:true},
+    {icon:"✦",label:"ECHO AI",sub:"Умный текстовый помощник",run:()=>openEchoAI("chats")}
+  ],"Создать в ECHO","Группа, канал или помощник");
 }
 
 function openSettings(){
