@@ -924,6 +924,15 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
 .story-viewer-media{display:block;width:auto;height:min(76dvh,760px);max-width:calc(90vw - 24px);max-height:100%;aspect-ratio:9/16;object-fit:contain;border-radius:22px;background:#101827;box-shadow:0 18px 58px rgba(0,0,0,.48),0 0 0 1px rgba(255,255,255,.16)}
 .story-viewer-media[controls]{object-fit:contain}
 @media(max-width:480px){.call-actions{gap:4px}.call-action{width:48px;min-width:46px;height:44px;border-radius:13px}.call-action svg{width:17px;height:17px}.call-action small{font-size:8px}#storyViewerMedia{padding:66px 10px 76px}.story-viewer-media{height:min(74dvh,720px);max-width:calc(94vw - 20px);border-radius:16px}}
+.echo-notification-toast{position:fixed;z-index:1500;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min( calc(100vw - 28px),420px);display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid rgba(65,119,205,.18);border-radius:20px;background:rgba(255,255,255,.96);color:#18243a;box-shadow:0 16px 48px rgba(20,43,82,.2);backdrop-filter:blur(18px);animation:echoToastIn .24s ease-out}
+.echo-notification-toast.hidden{display:none!important}
+.echo-notification-icon{width:42px;height:42px;flex:0 0 42px;border-radius:14px;display:grid;place-items:center;color:#fff;font-weight:900;background:linear-gradient(140deg,#5b9aff,#7555d9);box-shadow:0 5px 16px rgba(69,112,210,.25)}
+.echo-notification-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;text-align:left}
+.echo-notification-copy strong{font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.echo-notification-copy span{font-size:13px;color:#526078;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.echo-notification-toast>button{border:0;background:transparent;color:#8993a5;font-size:23px;padding:3px 6px}
+@keyframes echoToastIn{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(prefers-color-scheme:dark){.echo-notification-toast{background:rgba(24,34,53,.97);color:#f2f6ff;border-color:#ffffff20}.echo-notification-copy span{color:#bdc9dc}}
 </style>
 </head>
 
@@ -1166,6 +1175,8 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
   </div>
 </div>
 
+<div id="echoNotificationToast" class="echo-notification-toast hidden" role="status" aria-live="polite"><div class="echo-notification-icon">E</div><div class="echo-notification-copy"><strong id="echoNotificationSender">Новое сообщение</strong><span id="echoNotificationBody"></span></div><button type="button" onclick="dismissEchoNotification()" aria-label="Закрыть уведомление">×</button></div>
+
 <div id="callOverlay" class="call-overlay hidden">
   <div id="callPanel" class="call-panel call-audio-mode">
     <div class="call-topbar">
@@ -1377,6 +1388,7 @@ async function enterApp(){
 
   showTab("chats");
   await loadChats();
+  await setupEchoMessageNotifications();
   await loadStories();
   await setupCallListeners();
   startScheduledMessageWorker();
@@ -1922,6 +1934,57 @@ async function openChat(conversationId,person,conversation=null){
       if(payload.eventType==="UPDATE") updateMessageView(payload.new);
     })
     .subscribe();
+}
+
+let echoGlobalMessageChannel=null;
+let echoToastTimer=null;
+function dismissEchoNotification(){const toast=document.getElementById("echoNotificationToast");if(toast)toast.classList.add("hidden");if(echoToastTimer)clearTimeout(echoToastTimer);}
+function showEchoMessageToast(sender,body,conversationId,person,conversation){
+  const toast=document.getElementById("echoNotificationToast");
+  if(!toast)return;
+  document.getElementById("echoNotificationSender").textContent=sender;
+  document.getElementById("echoNotificationBody").textContent=body;
+  toast.classList.remove("hidden");
+  toast.onclick=async event=>{
+    if(event.target.closest("button"))return;
+    dismissEchoNotification();
+    if(conversationId&&person)await openChat(conversationId,person,conversation);
+  };
+  if(echoToastTimer)clearTimeout(echoToastTimer);
+  echoToastTimer=setTimeout(dismissEchoNotification,6500);
+}
+async function setupEchoMessageNotifications(){
+  if(!currentUser)return;
+  if(echoGlobalMessageChannel)await db.removeChannel(echoGlobalMessageChannel);
+  echoGlobalMessageChannel=db.channel("echo-global-message-notifications-"+currentUser.id)
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},async payload=>{
+      const message=payload.new;
+      if(!message||message.sender_id===currentUser.id)return;
+      if(message.conversation_id===currentConversation&&!document.hidden)return;
+      try{
+        const [{data:profile},{data:conversation}]=await Promise.all([
+          db.from("profiles").select("id,username,avatar_url").eq("id",message.sender_id).maybeSingle(),
+          db.from("conversations").select("id,kind,title,description,avatar_url,is_public,created_by").eq("id",message.conversation_id).maybeSingle()
+        ]);
+        if(!conversation)return;
+        let person;
+        let senderName=profile?.username?"@"+profile.username:"Новое сообщение";
+        if(conversation.kind==="direct"){
+          person={...(profile||{}),kind:"direct"};
+        }else{
+          person={id:conversation.id,username:conversation.title||(conversation.kind==="group"?"Группа":"Канал"),avatar_url:conversation.avatar_url,bio:conversation.description,kind:conversation.kind,is_public:conversation.is_public,created_by:conversation.created_by};
+          senderName=(conversation.title||"Сообщество")+" · "+senderName;
+        }
+        let preview=message.deleted_at?"Сообщение удалено":(isVoiceMessage(message.content)?"🎙 Голосовое сообщение":(isStickerMessage(message.content)?"Стикер":String(message.content||"Сообщение")));
+        if(preview.length>180)preview=preview.slice(0,177)+"…";
+        if("Notification" in window&&Notification.permission==="granted"){
+          const notification=new Notification(senderName,{body:preview,icon:profile?.avatar_url||conversation.avatar_url||"./echo-icon.svg",tag:"echo-"+message.id});
+          notification.onclick=async()=>{window.focus();if(person)await openChat(message.conversation_id,person,conversation);notification.close();};
+        }else{
+          showEchoMessageToast(senderName,preview,message.conversation_id,person,conversation);
+        }
+      }catch(error){console.warn("ECHO message notification:",error);}
+    }).subscribe();
 }
 
 // ЗАГРУЗКА СООБЩЕНИЙ
