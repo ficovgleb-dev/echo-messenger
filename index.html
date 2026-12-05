@@ -901,6 +901,7 @@ body:not(.dark) .message-compose{background:rgba(255,255,255,.97)}
 .story-viewer-media{width:auto;height:min(76dvh,760px);max-width:min(90%,520px);max-height:100%;aspect-ratio:9/16;object-fit:contain;border-radius:22px;overflow:hidden;background:#101827;box-shadow:0 12px 44px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.13)}
 .story-viewer-media[controls]{object-fit:contain}
 @media(max-width:480px){#storyViewerMedia{padding:66px 10px 76px}.story-viewer-media{height:min(74dvh,720px);max-width:88%;width:auto;border-radius:18px}}
+.call-audio-mode .call-placeholder-title,.call-audio-mode .call-placeholder-subtitle{display:none}
 </style>
 </head>
 
@@ -2746,7 +2747,7 @@ function showCallOverlay(title,status){
 function updateCallLayout(){
   const video=activeCall?.kind==="video";
   document.getElementById("callPanel").classList.toggle("call-audio-mode",!video);
-  document.getElementById("callVideoPlaceholder").classList.toggle("hidden",!video);
+  document.getElementById("callVideoPlaceholder").classList.remove("hidden");
   document.getElementById("callAudioAvatar").classList.remove("hidden");
   document.getElementById("remoteCallVideo").classList.add("hidden");
   document.getElementById("callVolumeControl").classList.remove("hidden");
